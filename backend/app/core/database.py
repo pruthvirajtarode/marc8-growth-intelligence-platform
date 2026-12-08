@@ -23,8 +23,8 @@ engine_kwargs = {"pool_pre_ping": True, "future": True}
 if db_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
 else:
-    # Keep a small warm connection pool to avoid repeating TLS handshakes on every request
-    engine_kwargs.update({"pool_size": 2, "max_overflow": 3, "pool_recycle": 300})
+    # Warm pool with recycle avoids extra SELECT 1 pre-ping latency on every request
+    engine_kwargs.update({"pool_pre_ping": False, "pool_size": 3, "max_overflow": 4, "pool_recycle": 240})
     if "supabase.com" in db_url or "pooler" in db_url:
         connect_args["sslmode"] = "require"
         if ":6543" in db_url:

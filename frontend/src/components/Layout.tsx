@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
+import { prefetchWorkspaceData } from "../lib/api";
 import {
   Activity,
   BarChart3,
@@ -63,6 +64,12 @@ export const Layout: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    const timer = window.setTimeout(() => prefetchWorkspaceData(), 400);
+    return () => window.clearTimeout(timer);
+  }, [user]);
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-navy-900 text-slate-200">
