@@ -142,10 +142,10 @@ export const Layout: React.FC = () => {
   );
 
   return (
-    <div className="flex min-h-screen overflow-x-hidden bg-slate-50">
-      {/* Desktop Collapsible Sidebar */}
+    <div className="flex h-screen overflow-hidden bg-slate-50">
+      {/* Desktop Fixed/Static Collapsible Sidebar */}
       <aside
-        className={`hidden shrink-0 transition-all duration-200 lg:block ${
+        className={`hidden h-full shrink-0 transition-all duration-200 lg:block ${
           desktopSidebarOpen ? "w-64" : "w-0 overflow-hidden"
         }`}
       >
@@ -155,14 +155,14 @@ export const Layout: React.FC = () => {
       {/* Mobile Slide-Over Sidebar */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="w-72 max-w-[85vw] shadow-2xl">{sidebarContent}</div>
+          <div className="h-full w-72 max-w-[85vw] shadow-2xl">{sidebarContent}</div>
           <div className="flex-1 bg-slate-900/50 backdrop-blur-[1px]" onClick={() => setMobileOpen(false)} />
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-6">
+      {/* Right-Side Content Column (Header fixed, only <main> scrolls) */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             {/* Mobile Drawer Toggle */}
             <button
@@ -252,8 +252,10 @@ export const Layout: React.FC = () => {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
-          <Outlet />
+        <main className="marc-scrollbar flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
