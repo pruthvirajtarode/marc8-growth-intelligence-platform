@@ -1,22 +1,43 @@
 from typing import Generator
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.pool import NullPool
 from app.core.config import get_settings
 
 settings = get_settings()
 
+
+def _normalize_database_url(raw_url: str) -> str:
+    url = raw_url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql+psycopg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://") and "+psycopg" not in url:
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+db_url = _normalize_database_url(settings.DATABASE_URL)
+
 connect_args = {}
-if settings.DATABASE_URL.startswith("sqlite"):
+engine_kwargs = {"pool_pre_ping": True, "future": True}
+
+if db_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
+else:
+    # Serverless / Supabase Pooler compatibility (port 6543 or pooler.supabase.com)
+    if "supabase.com" in db_url or "pooler" in db_url:
+        connect_args["sslmode"] = "require"
+        if ":6543" in db_url:
+            connect_args["prepare_threshold"] = None
+        engine_kwargs["poolclass"] = NullPool
 
 engine = create_engine(
-    settings.DATABASE_URL,
+    db_url,
     connect_args=connect_args,
-    pool_pre_ping=True,
-    future=True,
+    **engine_kwargs,
 )
 
-if settings.DATABASE_URL.startswith("sqlite"):
+if db_url.startswith("sqlite"):
     @event.listens_for(engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, _connection_record):
         cursor = dbapi_connection.cursor()
