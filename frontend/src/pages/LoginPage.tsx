@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { AlertBanner } from "../components/UiPrimitives";
 
@@ -11,6 +11,7 @@ export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState("admin@marc8.io");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("ChangeMe123!");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,15 +121,26 @@ export const LoginPage: React.FC = () => {
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600">
               Password
             </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-marc-cyan focus:outline-none focus:ring-2 focus:ring-marc-cyan/20"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-10 text-sm focus:border-marc-cyan focus:outline-none focus:ring-2 focus:ring-marc-cyan/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                title={showPassword ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 transition hover:text-navy-900"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <button

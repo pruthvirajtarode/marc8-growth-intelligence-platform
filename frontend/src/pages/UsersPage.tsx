@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { Eye, EyeOff, UserPlus } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { AlertBanner, LoadingState, PageHeader, StatusBadge } from "../components/UiPrimitives";
 
@@ -26,6 +26,7 @@ export const UsersPage: React.FC = () => {
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [roleName, setRoleName] = useState("team_member");
 
   const load = () => {
@@ -108,15 +109,25 @@ export const UsersPage: React.FC = () => {
             placeholder="Email *"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
-          <input
-            required
-            type="password"
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password (min 8 chars)"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
+          <div className="relative">
+            <input
+              required
+              type={showPassword ? "text" : "password"}
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password (min 8 chars)"
+              className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-9 text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-400 hover:text-navy-900"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
           <select
             value={roleName}
             onChange={(e) => setRoleName(e.target.value)}
