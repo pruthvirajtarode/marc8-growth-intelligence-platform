@@ -260,3 +260,30 @@ def test_complete_eight_stage_workflow_e2e(client):
     runs = client.get("/api/agents/runs", headers=headers)
     assert runs.status_code == 200
     assert runs.json()["total"] >= 7
+
+
+def test_one_click_orchestrated_stages_1_to_5_pipeline(client):
+    headers = login_admin(client)
+    camp = client.post(
+        "/api/campaigns",
+        headers=headers,
+        json={"name": "One-Click Orchestrated Campaign", "target_service": "B2B SEO Growth"},
+    ).json()
+
+    resp = client.post(
+        f"/api/campaigns/{camp['id']}/run-pipeline",
+        headers=headers,
+        json={
+            "industry": "FinTech",
+            "geography": "United States",
+            "target_company_name": "FinScale Demo",
+            "target_company_url": "https://finscale-demo.invalid",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    summary = resp.json()["summary"]
+    assert summary["markets_created"] >= 3
+    assert summary["company_researched"] == "FinScale Demo"
+    assert summary["leads_scored"] >= 1
+    assert summary["outreach_pending_approval"] >= 1
+    assert resp.json()["campaign"]["current_stage"] == 5
