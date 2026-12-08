@@ -44,6 +44,7 @@ export async function apiRequest<T>(
         : `Request failed with status ${res.status}`;
     if (res.status === 401 && path !== "/api/auth/login") {
       localStorage.removeItem("marc8_token");
+      window.dispatchEvent(new Event("marc8:unauthorized"));
     }
     throw new ApiError(detail, res.status);
   }

@@ -1,8 +1,15 @@
+import uuid
 from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.rbac import ROLE_DISPLAY_NAMES, ROLE_PERMISSIONS, RoleName
 from app.core.security import hash_password
 from app.models.entities import IntegrationConfig, Role, User, Workspace
+
+BOOTSTRAP_NAMESPACE = uuid.UUID("7f3c8e2a-4b1d-4e9a-9c5f-8a2b6d1e3f4a")
+
+
+def _stable_id(kind: str, key: str) -> str:
+    return str(uuid.uuid5(BOOTSTRAP_NAMESPACE, f"{kind}:{key.lower()}"))
 
 DEFAULT_INTEGRATIONS = [
     ("search", "web_search", "Approved Web Search API (Tavily / Serper / Brave)"),
@@ -22,12 +29,13 @@ def bootstrap_system(db: Session) -> None:
     """Idempotently seed roles, default workspace, bootstrap admin, and integration registry."""
     settings = get_settings()
 
-    # 1. Seed all 6 RBAC roles
+    # 1. Seed all 6 RBAC roles with deterministic IDs (consistent across serverless instances)
     role_map = {}
     for role_enum in RoleName:
         role = db.query(Role).filter(Role.name == role_enum.value).first()
         if not role:
             role = Role(
+                id=_stable_id("role", role_enum.value),
                 name=role_enum.value,
                 display_name=ROLE_DISPLAY_NAMES[role_enum.value],
                 description=f"Standard {ROLE_DISPLAY_NAMES[role_enum.value]} role for M.A.R.C.8",
@@ -37,10 +45,11 @@ def bootstrap_system(db: Session) -> None:
             db.flush()
         role_map[role_enum.value] = role
 
-    # 2. Seed default workspace
+    # 2. Seed default workspace with deterministic ID
     workspace = db.query(Workspace).filter(Workspace.slug == "default").first()
     if not workspace:
         workspace = Workspace(
+            id=_stable_id("workspace", "default"),
             name=settings.BOOTSTRAP_WORKSPACE_NAME,
             slug="default",
             require_outreach_approval=True,
@@ -51,13 +60,15 @@ def bootstrap_system(db: Session) -> None:
         db.add(workspace)
         db.flush()
 
-    # 3. Seed bootstrap Super Admin if no users exist
-    admin = db.query(User).filter(User.email == settings.BOOTSTRAP_ADMIN_EMAIL.lower()).first()
+    # 3. Seed bootstrap Super Admin with deterministic ID
+    admin_email = settings.BOOTSTRAP_ADMIN_EMAIL.lower()
+    admin = db.query(User).filter(User.email == admin_email).first()
     if not admin:
         admin = User(
+            id=_stable_id("user", admin_email),
             workspace_id=workspace.id,
             role_id=role_map[RoleName.SUPER_ADMIN.value].id,
-            email=settings.BOOTSTRAP_ADMIN_EMAIL.lower(),
+            email=admin_email,
             full_name="M.A.R.C.8 Super Admin",
             hashed_password=hash_password(settings.BOOTSTRAP_ADMIN_PASSWORD),
             is_active=True,

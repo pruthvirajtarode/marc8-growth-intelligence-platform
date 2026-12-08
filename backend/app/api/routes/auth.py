@@ -56,6 +56,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         subject=user.id,
         role=user.role.name,
         workspace_id=user.workspace_id,
+        extra={"email": user.email},
     )
     record_audit_log(
         db=db,
@@ -96,7 +97,12 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     db.commit()
     db.refresh(user)
 
-    token = create_access_token(subject=user.id, role=user.role.name, workspace_id=user.workspace_id)
+    token = create_access_token(
+        subject=user.id,
+        role=user.role.name,
+        workspace_id=user.workspace_id,
+        extra={"email": user.email},
+    )
     record_audit_log(
         db=db,
         workspace_id=user.workspace_id,

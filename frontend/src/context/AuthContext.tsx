@@ -42,6 +42,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null);
+    };
+    window.addEventListener("marc8:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("marc8:unauthorized", onUnauthorized);
+  }, []);
+
   const login = async (email: string, password: string) => {
     const res = await apiRequest<{ access_token: string; user: AuthUser }>("/api/auth/login", {
       method: "POST",

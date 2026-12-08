@@ -32,6 +32,8 @@ def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication token.")
 
     user = db.query(User).filter(User.id == user_id).first()
+    if not user and payload.get("email"):
+        user = db.query(User).filter(User.email == str(payload["email"]).lower()).first()
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is inactive or missing.")
     return user
