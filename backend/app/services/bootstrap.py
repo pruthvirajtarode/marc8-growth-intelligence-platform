@@ -1,0 +1,116 @@
+from sqlalchemy.orm import Session
+from app.core.config import get_settings
+from app.core.rbac import ROLE_DISPLAY_NAMES, ROLE_PERMISSIONS, RoleName
+from app.core.security import hash_password
+from app.models.entities import IntegrationConfig, Role, User, Workspace
+
+DEFAULT_INTEGRATIONS = [
+    ("search", "web_search", "Approved Web Search API (Tavily / Serper / Brave)"),
+    ("website", "website_analyzer", "Public Website & SEO Analyzer (HTTP + HTML parser)"),
+    ("business_data", "contact_discovery", "Business & Contact Data Provider (Apollo / Clearbit / Hunter)"),
+    ("llm", "llm_gateway", "LLM Provider Gateway (OpenAI / Gemini / Anthropic)"),
+    ("email", "email_delivery", "Transactional & Outreach Email Provider (SendGrid / Postmark / SMTP)"),
+    ("crm", "hubspot", "HubSpot CRM Adapter"),
+    ("crm", "zoho", "Zoho CRM Adapter"),
+    ("crm", "salesforce", "Salesforce CRM Adapter (Pending Approval)"),
+    ("calendar", "google_calendar", "Google Calendar Adapter"),
+    ("calendar", "microsoft_outlook", "Microsoft Outlook Calendar Adapter"),
+]
+
+
+def bootstrap_system(db: Session) -> None:
+    """Idempotently seed roles, default workspace, bootstrap admin, and integration registry."""
+    settings = get_settings()
+
+    # 1. Seed all 6 RBAC roles
+    role_map = {}
+    for role_enum in RoleName:
+        role = db.query(Role).filter(Role.name == role_enum.value).first()
+        if not role:
+            role = Role(
+                name=role_enum.value,
+                display_name=ROLE_DISPLAY_NAMES[role_enum.value],
+                description=f"Standard {ROLE_DISPLAY_NAMES[role_enum.value]} role for M.A.R.C.8",
+                permissions=sorted(list(ROLE_PERMISSIONS[role_enum.value])),
+            )
+            db.add(role)
+            db.flush()
+        role_map[role_enum.value] = role
+
+    # 2. Seed default workspace
+    workspace = db.query(Workspace).filter(Workspace.slug == "default").first()
+    if not workspace:
+        workspace = Workspace(
+            name=settings.BOOTSTRAP_WORKSPACE_NAME,
+            slug="default",
+            require_outreach_approval=True,
+            data_retention_days=365,
+            daily_outreach_limit=50,
+            settings_json={"platform": "M.A.R.C.8", "outreach_approval_enforced": True},
+        )
+        db.add(workspace)
+        db.flush()
+
+    # 3. Seed bootstrap Super Admin if no users exist
+    admin = db.query(User).filter(User.email == settings.BOOTSTRAP_ADMIN_EMAIL.lower()).first()
+    if not admin:
+        admin = User(
+            workspace_id=workspace.id,
+            role_id=role_map[RoleName.SUPER_ADMIN.value].id,
+            email=settings.BOOTSTRAP_ADMIN_EMAIL.lower(),
+            full_name="M.A.R.C.8 Super Admin",
+            hashed_password=hash_password(settings.BOOTSTRAP_ADMIN_PASSWORD),
+            is_active=True,
+        )
+        db.add(admin)
+        db.flush()
+
+    # 4. Seed integration adapter registry with honest status based on env vars
+    for category, provider_name, description in DEFAULT_INTEGRATIONS:
+        existing = (
+            db.query(IntegrationConfig)
+            .filter(
+                IntegrationConfig.workspace_id == workspace.id,
+                IntegrationConfig.category == category,
+                IntegrationConfig.provider_name == provider_name,
+            )
+            .first()
+        )
+        if not existing:
+            status = _detect_initial_status(category, provider_name, settings)
+            db.add(
+                IntegrationConfig(
+                    workspace_id=workspace.id,
+                    category=category,
+                    provider_name=provider_name,
+                    status=status,
+                    is_enabled=True,
+                    config_metadata={"description": description, "mode": status},
+                )
+            )
+
+    db.commit()
+
+
+def _detect_initial_status(category: str, provider_name: str, settings) -> str:
+    if category == "website":
+        return "configured"  # Built-in safe HTTP analyzer works out of the box
+    if category == "llm" and (settings.OPENAI_API_KEY or settings.GEMINI_API_KEY):
+        return "configured"
+    if category == "search" and settings.SEARCH_API_KEY:
+        return "configured"
+    if category == "business_data" and settings.DATA_PROVIDER_API_KEY:
+        return "configured"
+    if category == "email" and (settings.EMAIL_API_KEY or settings.SMTP_HOST):
+        return "configured"
+    if provider_name == "hubspot" and settings.HUBSPOT_API_KEY:
+        return "configured"
+    if provider_name == "zoho" and settings.ZOHO_API_KEY:
+        return "configured"
+    if provider_name == "salesforce" and settings.SALESFORCE_ACCESS_TOKEN:
+        return "configured"
+    if provider_name == "google_calendar" and settings.GOOGLE_CALENDAR_CREDENTIALS_JSON:
+        return "configured"
+    if provider_name == "microsoft_outlook" and settings.OUTLOOK_ACCESS_TOKEN:
+        return "configured"
+    return "sandbox"
