@@ -29,6 +29,11 @@ def bootstrap_system(db: Session) -> None:
     """Idempotently seed roles, default workspace, bootstrap admin, and integration registry."""
     settings = get_settings()
 
+    # Fast-path: if bootstrap admin & integrations are already seeded, skip 20+ redundant queries
+    admin_email = settings.BOOTSTRAP_ADMIN_EMAIL.lower()
+    if db.query(User.id).filter(User.email == admin_email).first() is not None:
+        return
+
     # 1. Seed all 6 RBAC roles with deterministic IDs (consistent across serverless instances)
     role_map = {}
     for role_enum in RoleName:

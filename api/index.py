@@ -12,15 +12,18 @@ if str(BACKEND_DIR) not in sys.path:
 if os.environ.get("VERCEL") and not os.environ.get("DATABASE_URL"):
     os.environ["DATABASE_URL"] = "sqlite:////tmp/marc8.db"
 
+from app import main as app_main
 from app.core.database import SessionLocal, engine
 from app.main import app
 from app.models.base import Base
 from app.services.bootstrap import bootstrap_system
 
-# Guarantee schema & bootstrap admin exist even on serverless cold starts
-Base.metadata.create_all(bind=engine)
-_db = SessionLocal()
-try:
-    bootstrap_system(_db)
-finally:
-    _db.close()
+# Guarantee schema & bootstrap admin exist once per cold start (avoid double init in lifespan)
+if not app_main._initialized:
+    Base.metadata.create_all(bind=engine)
+    _db = SessionLocal()
+    try:
+        bootstrap_system(_db)
+    finally:
+        _db.close()
+    app_main._initialized = True

@@ -1,7 +1,6 @@
 from typing import Generator
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.pool import NullPool
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -24,12 +23,12 @@ engine_kwargs = {"pool_pre_ping": True, "future": True}
 if db_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
 else:
-    # Serverless / Supabase Pooler compatibility (port 6543 or pooler.supabase.com)
+    # Keep a small warm connection pool to avoid repeating TLS handshakes on every request
+    engine_kwargs.update({"pool_size": 2, "max_overflow": 3, "pool_recycle": 300})
     if "supabase.com" in db_url or "pooler" in db_url:
         connect_args["sslmode"] = "require"
         if ":6543" in db_url:
             connect_args["prepare_threshold"] = None
-        engine_kwargs["poolclass"] = NullPool
 
 engine = create_engine(
     db_url,

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from app.agents.stage8_revenue import RevenueOptimizationAgent
 from app.api.deps import require_permission
@@ -45,73 +45,63 @@ class WeeklyReportRequest(BaseModel):
 
 
 def _compute_metrics(db: Session, workspace_id: str, campaign_id: Optional[str] = None) -> dict:
-    camp_q = db.query(Campaign).filter(Campaign.workspace_id == workspace_id)
-    mkt_q = db.query(Market).filter(Market.workspace_id == workspace_id)
-    comp_q = db.query(Company).filter(Company.workspace_id == workspace_id)
-    lead_q = db.query(Lead).filter(Lead.workspace_id == workspace_id)
-    out_q = db.query(OutreachAsset).filter(OutreachAsset.workspace_id == workspace_id)
-    conv_q = db.query(Conversation).filter(Conversation.workspace_id == workspace_id)
-    meet_q = db.query(Meeting).filter(Meeting.workspace_id == workspace_id)
-    rev_q = db.query(RevenueRecord).filter(RevenueRecord.workspace_id == workspace_id)
-
+    """Computes all workspace or campaign KPIs in a single SQL round-trip for low-latency remote DBs."""
+    camp_filter = "AND campaign_id = :cid" if campaign_id else ""
+    params = {"ws": workspace_id}
     if campaign_id:
-        mkt_q = mkt_q.filter(Market.campaign_id == campaign_id)
-        comp_q = comp_q.filter(Company.campaign_id == campaign_id)
-        lead_q = lead_q.filter(Lead.campaign_id == campaign_id)
-        out_q = out_q.filter(OutreachAsset.campaign_id == campaign_id)
-        conv_q = conv_q.filter(Conversation.campaign_id == campaign_id)
-        meet_q = meet_q.filter(Meeting.campaign_id == campaign_id)
-        rev_q = rev_q.filter(RevenueRecord.campaign_id == campaign_id)
+        params["cid"] = campaign_id
 
-    total_campaigns = camp_q.count()
-    markets_researched = mkt_q.count()
-    companies_discovered = comp_q.count()
-    total_leads = lead_q.count()
-    qualified_leads = lead_q.filter(Lead.status.in_(["qualified", "contacted", "warm", "meeting_booked", "handoff"])).count()
-    outreach_generated = out_q.count()
-    outreach_sent = out_q.filter(OutreachAsset.delivery_status.in_(["sent_sandbox", "sent_live"])).count()
-    outreach_pending_approval = out_q.filter(OutreachAsset.approval_status == "pending_approval").count()
+    row = db.execute(
+        text(
+            f"""
+            SELECT
+                (SELECT COUNT(*) FROM campaigns WHERE workspace_id = :ws) AS total_campaigns,
+                (SELECT COUNT(*) FROM markets WHERE workspace_id = :ws {camp_filter}) AS markets_researched,
+                (SELECT COUNT(*) FROM companies WHERE workspace_id = :ws {camp_filter}) AS companies_discovered,
+                (SELECT COUNT(*) FROM leads WHERE workspace_id = :ws {camp_filter}) AS total_leads,
+                (SELECT COUNT(*) FROM leads WHERE workspace_id = :ws {camp_filter}
+                    AND status IN ('qualified','contacted','warm','meeting_booked','handoff')) AS qualified_leads,
+                (SELECT COUNT(*) FROM outreach_assets WHERE workspace_id = :ws {camp_filter}) AS outreach_generated,
+                (SELECT COUNT(*) FROM outreach_assets WHERE workspace_id = :ws {camp_filter}
+                    AND delivery_status IN ('sent_sandbox','sent_live')) AS outreach_sent,
+                (SELECT COUNT(*) FROM outreach_assets WHERE workspace_id = :ws {camp_filter}
+                    AND approval_status = 'pending_approval') AS outreach_pending_approval,
+                (SELECT COUNT(*) FROM messages m
+                    JOIN conversations c ON c.id = m.conversation_id
+                    WHERE c.workspace_id = :ws {"AND c.campaign_id = :cid" if campaign_id else ""}
+                    AND m.direction = 'inbound') AS replies_received,
+                (SELECT COUNT(*) FROM meetings WHERE workspace_id = :ws {camp_filter}) AS meetings_scheduled,
+                (SELECT COUNT(*) FROM meetings WHERE workspace_id = :ws {camp_filter}
+                    AND status = 'confirmed' AND provider_confirmed = true) AS meetings_confirmed,
+                (SELECT COUNT(*) FROM revenue_records WHERE workspace_id = :ws {camp_filter}) AS opportunities_generated,
+                (SELECT COALESCE(SUM(estimated_pipeline_value), 0) FROM revenue_records WHERE workspace_id = :ws {camp_filter}) AS estimated_pipeline_value,
+                (SELECT COALESCE(SUM(actual_closed_revenue), 0) FROM revenue_records WHERE workspace_id = :ws {camp_filter}
+                    AND stage = 'closed_won') AS actual_closed_revenue
+            """
+        ),
+        params,
+    ).mappings().one()
 
-    conv_ids = [c.id for c in conv_q.all()]
-    replies_received = (
-        db.query(Message)
-        .filter(Message.conversation_id.in_(conv_ids), Message.direction == "inbound")
-        .count()
-        if conv_ids
-        else 0
-    )
+    outreach_sent = int(row["outreach_sent"] or 0)
+    replies_received = int(row["replies_received"] or 0)
     reply_rate_pct = round((replies_received / outreach_sent) * 100.0, 1) if outreach_sent > 0 else 0.0
 
-    meetings_scheduled = meet_q.count()
-    meetings_confirmed = meet_q.filter(Meeting.status == "confirmed", Meeting.provider_confirmed.is_(True)).count()
-
-    opportunities_generated = rev_q.count()
-    estimated_pipeline = float(
-        rev_q.with_entities(func.coalesce(func.sum(RevenueRecord.estimated_pipeline_value), 0.0)).scalar() or 0.0
-    )
-    actual_closed_revenue = float(
-        rev_q.filter(RevenueRecord.stage == "closed_won")
-        .with_entities(func.coalesce(func.sum(RevenueRecord.actual_closed_revenue), 0.0))
-        .scalar()
-        or 0.0
-    )
-
     return {
-        "total_campaigns": total_campaigns,
-        "markets_researched": markets_researched,
-        "companies_discovered": companies_discovered,
-        "total_leads": total_leads,
-        "qualified_leads": qualified_leads,
-        "outreach_generated": outreach_generated,
+        "total_campaigns": int(row["total_campaigns"] or 0),
+        "markets_researched": int(row["markets_researched"] or 0),
+        "companies_discovered": int(row["companies_discovered"] or 0),
+        "total_leads": int(row["total_leads"] or 0),
+        "qualified_leads": int(row["qualified_leads"] or 0),
+        "outreach_generated": int(row["outreach_generated"] or 0),
         "outreach_sent": outreach_sent,
-        "outreach_pending_approval": outreach_pending_approval,
+        "outreach_pending_approval": int(row["outreach_pending_approval"] or 0),
         "replies_received": replies_received,
         "reply_rate_pct": reply_rate_pct,
-        "meetings_scheduled": meetings_scheduled,
-        "meetings_confirmed": meetings_confirmed,
-        "opportunities_generated": opportunities_generated,
-        "estimated_pipeline_value": round(estimated_pipeline, 2),
-        "actual_closed_revenue": round(actual_closed_revenue, 2),
+        "meetings_scheduled": int(row["meetings_scheduled"] or 0),
+        "meetings_confirmed": int(row["meetings_confirmed"] or 0),
+        "opportunities_generated": int(row["opportunities_generated"] or 0),
+        "estimated_pipeline_value": round(float(row["estimated_pipeline_value"] or 0.0), 2),
+        "actual_closed_revenue": round(float(row["actual_closed_revenue"] or 0.0), 2),
     }
 
 
@@ -137,31 +127,54 @@ def get_dashboard(
         .limit(10)
         .all()
     )
-    campaigns = (
-        db.query(Campaign)
-        .filter(Campaign.workspace_id == ws_id)
-        .order_by(Campaign.created_at.desc())
-        .limit(10)
-        .all()
-    )
-    campaign_perf = []
-    for c in campaigns:
-        cm = _compute_metrics(db, ws_id, c.id)
-        campaign_perf.append(
-            {
-                "id": c.id,
-                "name": c.name,
-                "status": c.status,
-                "current_stage": c.current_stage,
-                "companies_discovered": cm["companies_discovered"],
-                "qualified_leads": cm["qualified_leads"],
-                "outreach_sent": cm["outreach_sent"],
-                "replies_received": cm["replies_received"],
-                "meetings_confirmed": cm["meetings_confirmed"],
-                "estimated_pipeline_value": cm["estimated_pipeline_value"],
-                "actual_closed_revenue": cm["actual_closed_revenue"],
-            }
-        )
+
+    # Single aggregated SQL query for all campaigns instead of N+1 queries
+    camp_rows = db.execute(
+        text(
+            """
+            SELECT
+                c.id,
+                c.name,
+                c.status,
+                c.current_stage,
+                (SELECT COUNT(*) FROM companies co WHERE co.campaign_id = c.id) AS companies_discovered,
+                (SELECT COUNT(*) FROM leads l WHERE l.campaign_id = c.id
+                    AND l.status IN ('qualified','contacted','warm','meeting_booked','handoff')) AS qualified_leads,
+                (SELECT COUNT(*) FROM outreach_assets o WHERE o.campaign_id = c.id
+                    AND o.delivery_status IN ('sent_sandbox','sent_live')) AS outreach_sent,
+                (SELECT COUNT(*) FROM messages m JOIN conversations cv ON cv.id = m.conversation_id
+                    WHERE cv.campaign_id = c.id AND m.direction = 'inbound') AS replies_received,
+                (SELECT COUNT(*) FROM meetings mt WHERE mt.campaign_id = c.id
+                    AND mt.status = 'confirmed' AND mt.provider_confirmed = true) AS meetings_confirmed,
+                (SELECT COALESCE(SUM(r.estimated_pipeline_value), 0) FROM revenue_records r
+                    WHERE r.campaign_id = c.id) AS estimated_pipeline_value,
+                (SELECT COALESCE(SUM(r.actual_closed_revenue), 0) FROM revenue_records r
+                    WHERE r.campaign_id = c.id AND r.stage = 'closed_won') AS actual_closed_revenue
+            FROM campaigns c
+            WHERE c.workspace_id = :ws
+            ORDER BY c.created_at DESC
+            LIMIT 10
+            """
+        ),
+        {"ws": ws_id},
+    ).mappings().all()
+
+    campaign_perf = [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "status": r["status"],
+            "current_stage": int(r["current_stage"] or 1),
+            "companies_discovered": int(r["companies_discovered"] or 0),
+            "qualified_leads": int(r["qualified_leads"] or 0),
+            "outreach_sent": int(r["outreach_sent"] or 0),
+            "replies_received": int(r["replies_received"] or 0),
+            "meetings_confirmed": int(r["meetings_confirmed"] or 0),
+            "estimated_pipeline_value": round(float(r["estimated_pipeline_value"] or 0.0), 2),
+            "actual_closed_revenue": round(float(r["actual_closed_revenue"] or 0.0), 2),
+        }
+        for r in camp_rows
+    ]
 
     return {
         "kpis": kpis,

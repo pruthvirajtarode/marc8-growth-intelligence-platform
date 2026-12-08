@@ -32,14 +32,20 @@ settings = get_settings()
 setup_logging("DEBUG" if settings.DEBUG else "INFO")
 
 
+_initialized = False
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
-    try:
-        bootstrap_system(db)
-    finally:
-        db.close()
+    global _initialized
+    if not _initialized:
+        Base.metadata.create_all(bind=engine)
+        db = SessionLocal()
+        try:
+            bootstrap_system(db)
+        finally:
+            db.close()
+        _initialized = True
     yield
 
 
