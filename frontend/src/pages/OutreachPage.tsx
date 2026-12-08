@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Check, Send, Sparkles, X } from "lucide-react";
+import { Check, Pencil, Save, Send, Sparkles, X } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { AlertBanner, EmptyState, LoadingState, PageHeader, StatusBadge } from "../components/UiPrimitives";
@@ -32,6 +32,9 @@ export const OutreachPage: React.FC = () => {
   const [selectedLeadId, setSelectedLeadId] = useState("");
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editSubject, setEditSubject] = useState("");
+  const [editBody, setEditBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -83,6 +86,29 @@ export const OutreachPage: React.FC = () => {
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Approval action failed");
+    }
+  };
+
+  const startEdit = (a: OutreachAsset) => {
+    setEditingId(a.id);
+    setEditSubject(a.subject);
+    setEditBody(a.body);
+    setError(null);
+  };
+
+  const saveEdit = async (id: string) => {
+    setError(null);
+    setSuccess(null);
+    try {
+      await apiRequest(`/api/outreach/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ subject: editSubject.trim(), body: editBody.trim() }),
+      });
+      setEditingId(null);
+      setSuccess("Outreach draft updated (reset to pending approval for governance compliance).");
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save edits");
     }
   };
 
@@ -157,9 +183,47 @@ export const OutreachPage: React.FC = () => {
                 </div>
               </div>
 
-              <pre className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 font-sans text-sm text-slate-800">
-                {a.body}
-              </pre>
+              {editingId === a.id ? (
+                <div className="mt-3 space-y-2.5 rounded-lg border border-marc-cyan/40 bg-slate-50 p-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Subject</label>
+                    <input
+                      value={editSubject}
+                      onChange={(e) => setEditSubject(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Message Body</label>
+                    <textarea
+                      rows={6}
+                      value={editBody}
+                      onChange={(e) => setEditBody(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => saveEdit(a.id)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-800"
+                    >
+                      <Save className="h-3.5 w-3.5" /> Save Changes
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <pre className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 font-sans text-sm text-slate-800">
+                  {a.body}
+                </pre>
+              )}
 
               {a.mini_audit_summary && (
                 <div className="mt-3 rounded-lg border border-sky-100 bg-sky-50/60 p-3 text-xs text-slate-700">
@@ -168,7 +232,33 @@ export const OutreachPage: React.FC = () => {
                 </div>
               )}
 
+              {a.follow_up_sequence && a.follow_up_sequence.length > 0 && (
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                  <div className="mb-1.5 font-bold text-navy-900">
+                    Follow-Up Sequence ({a.follow_up_sequence.length} Steps)
+                  </div>
+                  <div className="space-y-1.5">
+                    {a.follow_up_sequence.map((step) => (
+                      <div key={step.step} className="rounded bg-white p-2 text-slate-700">
+                        <span className="font-semibold text-marc-cyan">
+                          Step {step.step} (+{step.delay_days}d):
+                        </span>{" "}
+                        <span className="font-medium text-navy-900">{step.subject}</span> — {step.body}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                {a.delivery_status === "not_sent" && editingId !== a.id && (
+                  <button
+                    onClick={() => startEdit(a)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-navy-900 hover:bg-slate-50"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Edit Draft
+                  </button>
+                )}
                 {hasPermission("outreach:approve") && a.delivery_status === "not_sent" && (
                   <>
                     <button

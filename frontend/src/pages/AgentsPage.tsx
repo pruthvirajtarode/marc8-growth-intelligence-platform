@@ -18,6 +18,8 @@ interface AgentRun {
 }
 
 interface AgentRunDetail extends AgentRun {
+  input_payload?: Record<string, unknown>;
+  output_payload?: Record<string, unknown>;
   logs: Array<{ id: string; level: string; message: string; logged_at: string }>;
 }
 
@@ -133,6 +135,22 @@ export const AgentsPage: React.FC = () => {
                     </div>
                   ))}
                 </div>
+                {selected.input_payload && (
+                  <details className="rounded-lg border border-slate-200 p-2">
+                    <summary className="cursor-pointer font-semibold text-navy-900">Input Payload (JSON)</summary>
+                    <pre className="mt-2 max-h-40 overflow-auto rounded bg-slate-50 p-2 text-[11px]">
+                      {JSON.stringify(selected.input_payload, null, 2)}
+                    </pre>
+                  </details>
+                )}
+                {selected.output_payload && (
+                  <details className="rounded-lg border border-slate-200 p-2">
+                    <summary className="cursor-pointer font-semibold text-navy-900">Output Payload (JSON)</summary>
+                    <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-2 text-[11px]">
+                      {JSON.stringify(selected.output_payload, null, 2)}
+                    </pre>
+                  </details>
+                )}
               </div>
             )}
           </div>
