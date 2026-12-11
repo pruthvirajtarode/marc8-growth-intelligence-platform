@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Cpu,
   Globe2,
+  Layers,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -32,6 +33,7 @@ const NAV_GROUPS = [
     items: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard },
       { to: "/campaigns", label: "Campaigns", icon: Briefcase },
+      { to: "/services", label: "CANVASA Services", icon: Layers },
     ],
   },
   {

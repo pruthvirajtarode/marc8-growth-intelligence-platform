@@ -30,6 +30,7 @@ export function prefetchWorkspaceData() {
     "/api/meetings",
     "/api/handoffs",
     "/api/agents/runs",
+    "/api/services",
     "/api/integrations",
   ];
   // Fire quietly in background so switching tabs is instantaneous

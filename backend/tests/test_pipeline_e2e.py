@@ -287,3 +287,42 @@ def test_one_click_orchestrated_stages_1_to_5_pipeline(client):
     assert summary["leads_scored"] >= 1
     assert summary["outreach_pending_approval"] >= 1
     assert resp.json()["campaign"]["current_stage"] == 5
+
+
+def test_canvasa_services_catalogue_and_recommender(client):
+    headers = login_admin(client)
+
+    cat = client.get("/api/services", headers=headers)
+    assert cat.status_code == 200, cat.text
+    data = cat.json()
+    assert data["total_divisions"] == 4
+    assert data["total_categories"] == 27
+    div_names = [d["name"] for d in data["divisions"]]
+    assert div_names == [
+        "AI Automations",
+        "Web & App Development",
+        "Performance & Growth Marketing",
+        "Branding & Digital Marketing",
+    ]
+
+    # Search filter works
+    filtered = client.get("/api/services?search=ONDC", headers=headers)
+    assert filtered.status_code == 200
+    assert len(filtered.json()["divisions"]) == 1
+
+    # Intelligent prospect service recommender
+    rec = client.post(
+        "/api/services/recommend",
+        headers=headers,
+        json={
+            "company_name": "RetailScale India",
+            "industry": "E-Commerce",
+            "business_requirements": "Need AI chatbot, WhatsApp commerce, Shopify marketing, and SEO/GEO visibility",
+        },
+    )
+    assert rec.status_code == 200, rec.text
+    recs = rec.json()["recommendations"]
+    assert len(recs) >= 3
+    divisions_recommended = {r["division"] for r in recs}
+    assert "AI Automations" in divisions_recommended
+    assert "Performance & Growth Marketing" in divisions_recommended

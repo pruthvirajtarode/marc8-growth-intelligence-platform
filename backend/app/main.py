@@ -18,6 +18,7 @@ from app.api.routes import (
     meetings,
     outreach,
     research,
+    services as services_route,
     settings as settings_route,
     users,
 )
@@ -82,6 +83,7 @@ app.include_router(handoffs.router)
 app.include_router(agents.router)
 app.include_router(analytics.router)
 app.include_router(integrations.router)
+app.include_router(services_route.router)
 app.include_router(settings_route.router)
 
 

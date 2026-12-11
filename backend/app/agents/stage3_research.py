@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 from app.agents.base import AgentExecutionResult
 from app.integrations.providers import LLMProviderAdapter, WebsiteAnalyzerAdapter
+from app.services.canvasa_catalog import recommend_canvasa_services
 
 
 class WebsiteAnalystAgent:
@@ -193,16 +194,21 @@ class OpportunityAnalystAgent:
         if not challenges:
             challenges = ["Incremental conversion rate and outbound demand-capture optimization opportunity."]
 
-        if len(seo_findings.get("gaps", [])) >= 2:
-            recommended_service = f"Technical SEO & Demand Capture Audit ({target_service})"
-        elif len(website_findings.get("issues", [])) >= 2:
-            recommended_service = f"Website Conversion & UX Modernization ({target_service})"
+        canvasa_recs = recommend_canvasa_services(
+            industry=industry,
+            requirements=target_service,
+            raw_site=raw_site,
+            challenges=challenges,
+        )
+        top_rec = canvasa_recs[0] if canvasa_recs else None
+        if top_rec:
+            recommended_service = f"CANVASA [{top_rec['division']} — {top_rec['category_code']}]: {top_rec['service_name']}"
         else:
-            recommended_service = f"Full-Funnel B2B Pipeline Acceleration ({target_service})"
+            recommended_service = f"CANVASA Growth Package ({target_service})"
 
         opportunities = [
-            f"Address {len(challenges)} identified technical/SEO gaps on {resolved_url}",
-            f"Deploy {recommended_service} aligned with {industry} buyer intent",
+            f"[{r['division']} · {r['category_code']}] {r['service_name']} — {r['rationale']}"
+            for r in canvasa_recs[:4]
         ]
 
         overall_score = round((website_findings["score"] + seo_findings["score"]) / 2.0, 1)
@@ -211,7 +217,7 @@ class OpportunityAnalystAgent:
         fallback_summary = (
             f"Prospect Intelligence Report for {company_name} ({resolved_url}): "
             f"Website score {website_findings['score']}/100, SEO score {seo_findings['score']}/100. "
-            f"Identified {len(challenges)} actionable gap(s). Recommended service: {recommended_service}."
+            f"Identified {len(challenges)} actionable gap(s). Primary recommended CANVASA service: {recommended_service}."
         )
         llm_res = self.llm.generate(
             system_prompt="You are the M.A.R.C.8 Opportunity Analyst. Summarize only verified findings without inventing metrics.",

@@ -35,7 +35,7 @@ export const CampaignsPage: React.FC = () => {
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("B2B SaaS");
   const [geography, setGeography] = useState("North America");
-  const [targetService, setTargetService] = useState("Technical SEO & Conversion Optimization");
+  const [targetService, setTargetService] = useState("AI Automations — Conversational AI & Workflow Automation");
   const [goal, setGoal] = useState("");
   const [icpBrief, setIcpBrief] = useState(
     "B2B SaaS companies in North America with 50 to 250 employees targeting VP of Marketing and Head of Growth"
@@ -185,14 +185,25 @@ export const CampaignsPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Target Service Offering *</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">Target CANVASA Service Offering *</label>
             <input
               required
+              list="canvasa-service-presets"
               value={targetService}
               onChange={(e) => setTargetService(e.target.value)}
-              placeholder="Technical SEO & Demand Capture"
+              placeholder="Select or type a CANVASA service"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-marc-cyan focus:outline-none"
             />
+            <datalist id="canvasa-service-presets">
+              <option value="AI Automations — Conversational AI & Workflow Automation" />
+              <option value="AI Automations — Multi-Agent Orchestration & Enterprise RAG" />
+              <option value="Web & App Development — Custom Web, SaaS & Mobile Apps" />
+              <option value="Web & App Development — E-Commerce, WhatsApp Commerce & ONDC" />
+              <option value="Performance & Growth Marketing — Paid Media, CRO & B2B Outbound" />
+              <option value="Performance & Growth Marketing — E-Commerce & Q-Commerce Scaling" />
+              <option value="Branding & Digital Marketing — Brand Identity, SEO/GEO & Content" />
+              <option value="Branding & Digital Marketing — Video Production, UGC & ORM" />
+            </datalist>
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">Business Goal</label>
