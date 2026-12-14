@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 from app.agents.base import AgentExecutionResult
-from app.integrations.providers import LLMProviderAdapter
+from app.integrations.providers import LLMProviderAdapter, SearchProviderAdapter
 
 
 class MarketResearchAgent:
@@ -12,6 +12,7 @@ class MarketResearchAgent:
 
     def __init__(self):
         self.llm = LLMProviderAdapter()
+        self.search = SearchProviderAdapter()
 
     def run(self, payload: Dict[str, Any]) -> AgentExecutionResult:
         industry = payload.get("industry", "B2B SaaS").strip()
@@ -31,6 +32,18 @@ class MarketResearchAgent:
         total_ct = 0
         total_cost = 0.0
         provider_mode = "sandbox"
+
+        search_res = self.search.search(f"{industry} B2B market growth trends {geography}", max_results=3)
+        live_sources = [
+            {
+                "title": r["title"] or f"{industry} Market Source",
+                "url": r["url"],
+                "captured_at": now_iso,
+                "verification": f"live_{search_res.provider}",
+            }
+            for r in search_res.data.get("results", [])
+            if r.get("url")
+        ]
 
         for idx, sub in enumerate(sub_industries[:4]):
             score = base_scores[idx] if idx < len(base_scores) else 68.0
@@ -64,7 +77,9 @@ class MarketResearchAgent:
                     "opportunity_score": score,
                     "rank": idx + 1,
                     "rationale": llm_res.data["text"],
-                    "research_sources": [
+                    "research_sources": live_sources
+                    if live_sources
+                    else [
                         {
                             "title": f"M.A.R.C.8 Market Taxonomy & Segment Analysis ({provider_mode})",
                             "url": f"https://research.marc8.local/markets/{industry.lower().replace(' ', '-')}",

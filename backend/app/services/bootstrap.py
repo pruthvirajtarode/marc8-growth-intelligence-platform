@@ -111,13 +111,27 @@ def bootstrap_system(db: Session) -> None:
 def _detect_initial_status(category: str, provider_name: str, settings) -> str:
     if category == "website":
         return "configured"  # Built-in safe HTTP analyzer works out of the box
-    if category == "llm" and (settings.OPENAI_API_KEY or settings.GEMINI_API_KEY):
+    if category == "llm" and (
+        settings.GEMINI_API_KEY
+        or settings.GROQ_API_KEY
+        or settings.OPENROUTER_API_KEY
+        or settings.OPENAI_API_KEY
+    ):
         return "configured"
-    if category == "search" and settings.SEARCH_API_KEY:
+    if category == "search" and (
+        settings.TAVILY_API_KEY or settings.SERPER_API_KEY or settings.SEARCH_API_KEY
+    ):
         return "configured"
-    if category == "business_data" and settings.DATA_PROVIDER_API_KEY:
+    if category == "business_data" and (
+        settings.HUNTER_API_KEY or settings.PROSPEO_API_KEY or settings.DATA_PROVIDER_API_KEY
+    ):
         return "configured"
-    if category == "email" and (settings.EMAIL_API_KEY or settings.SMTP_HOST):
+    if category == "email" and (
+        settings.RESEND_API_KEY
+        or settings.BREVO_API_KEY
+        or settings.EMAIL_API_KEY
+        or settings.SMTP_HOST
+    ):
         return "configured"
     if provider_name == "hubspot" and settings.HUBSPOT_API_KEY:
         return "configured"
@@ -125,7 +139,9 @@ def _detect_initial_status(category: str, provider_name: str, settings) -> str:
         return "configured"
     if provider_name == "salesforce" and settings.SALESFORCE_ACCESS_TOKEN:
         return "configured"
-    if provider_name == "google_calendar" and settings.GOOGLE_CALENDAR_CREDENTIALS_JSON:
+    if provider_name == "google_calendar" and (
+        settings.GOOGLE_CALENDAR_ACCESS_TOKEN or settings.GOOGLE_CALENDAR_CREDENTIALS_JSON
+    ):
         return "configured"
     if provider_name == "microsoft_outlook" and settings.OUTLOOK_ACCESS_TOKEN:
         return "configured"

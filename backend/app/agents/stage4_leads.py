@@ -1,5 +1,6 @@
 from typing import Any, Dict, List, Optional
 from app.agents.base import AgentExecutionResult
+from app.integrations.providers import ContactDataAdapter
 
 
 class LeadDiscoveryAgent:
@@ -11,6 +12,9 @@ class LeadDiscoveryAgent:
 
     name = "LeadDiscoveryAgent"
     stage_number = 4
+
+    def __init__(self):
+        self.contact_adapter = ContactDataAdapter()
 
     def score_lead(
         self,
@@ -81,6 +85,13 @@ class LeadDiscoveryAgent:
         existing_contacts: List[Dict[str, Any]] = payload.get("contacts") or []
 
         candidates = list(existing_contacts)
+        provider_mode = "sandbox"
+        if not candidates and company.get("domain"):
+            live_res = self.contact_adapter.discover_by_domain(company["domain"], limit=5)
+            if live_res.mode == "live" and live_res.data.get("contacts"):
+                candidates.extend(live_res.data["contacts"])
+                provider_mode = "live"
+
         if not candidates:
             # Generate a clearly marked unverified role placeholder candidate in sandbox mode
             # so operators can supply/enrich real verified contacts before outreach.
@@ -107,7 +118,7 @@ class LeadDiscoveryAgent:
         return AgentExecutionResult(
             agent_name=self.name,
             stage_number=self.stage_number,
-            provider_mode="sandbox",
+            provider_mode=provider_mode,
             output={"scored_leads": scored},
             logs=[
                 f"Evaluated {len(scored)} contact(s) for {company['name']}.",

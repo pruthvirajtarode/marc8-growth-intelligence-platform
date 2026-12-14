@@ -1,15 +1,21 @@
-# External Integration Setup Guide
+# External Integration Setup Guide (Near-Zero-Cost Free-Tier Stack)
 
-M.A.R.C.8 separates all third-party vendors behind modular provider adapters in `backend/app/integrations/providers.py`. When credentials are not configured in `.env`, adapters run in **Sandbox** mode and honestly report their status.
+M.A.R.C.8 routes all third-party vendors through modular provider adapters in `backend/app/integrations/providers.py`. Just paste any free-tier API key into **Vercel -> Settings -> Environment Variables** (or `.env` locally) and M.A.R.C.8 automatically switches that adapter from **Sandbox** to **Live**.
 
-| Category | Supported Providers | Environment Variables | Default Behavior Without Keys |
-|----------|---------------------|-----------------------|-------------------------------|
-| **LLM** | OpenAI, Google Gemini | `LLM_PROVIDER`, `OPENAI_API_KEY`, `GEMINI_API_KEY` | `sandbox_deterministic` structured fallback |
-| **Web Search** | Tavily, Serper, Brave | `SEARCH_PROVIDER`, `SEARCH_API_KEY` | Sandbox market taxonomy assessment |
-| **Website Analysis** | Built-in HTTP/HTML Inspector | None required | Live public HTTP fetch with 6s timeout; safe fallback if unreachable |
-| **Business / Contact Data** | Apollo, Clearbit, Hunter | `DATA_PROVIDER`, `DATA_PROVIDER_API_KEY` | Sandbox candidate discovery (always tagged `unverified`) |
-| **Email Delivery** | SendGrid, Postmark, SMTP | `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM_ADDRESS` | `sent_sandbox` (requires prior human approval) |
-| **CRM** | HubSpot, Zoho, Salesforce | `CRM_PROVIDER`, `HUBSPOT_API_KEY`, `ZOHO_API_KEY`, `SALESFORCE_ACCESS_TOKEN` | `synced_sandbox` |
-| **Calendar** | Google Calendar, Microsoft Outlook | `CALENDAR_PROVIDER`, `GOOGLE_CALENDAR_CREDENTIALS_JSON`, `OUTLOOK_ACCESS_TOKEN` | `pending_confirmation` until confirmed |
+## Recommended Near-Zero-Cost Production Stack
 
-After adding approved credentials to `.env`, restart the backend and click **Test Connection** in the **Integrations** screen to verify status transitions from `sandbox` to `configured`.
+| Category | Recommended Free Provider | Vercel Env Variable(s) | Free Tier Allowance |
+|----------|---------------------------|------------------------|---------------------|
+| **AI / LLM** | **Google Gemini API** (AI Studio) or **Groq** / **OpenRouter** | `GEMINI_API_KEY` (or `GROQ_API_KEY` / `OPENROUTER_API_KEY`) | Strongest free tier (Gemini 2.5 Flash) / ~1,000 req/day on Groq |
+| **Web & Market Search** | **Tavily** or **Serper** | `TAVILY_API_KEY` or `SERPER_API_KEY` | 1,000 credits/mo (Tavily) or 2,500 free queries (Serper) |
+| **Website Analysis** | Built-in Public HTTP/HTML Inspector | None required | Unlimited (active out of the box) |
+| **Contact Discovery & Verification** | **Hunter.io** or **Prospeo** | `HUNTER_API_KEY` or `PROSPEO_API_KEY` | 50–100 credits/month |
+| **Outbound Email** | **Resend** or **Brevo** (or SMTP) | `RESEND_API_KEY` (or `BREVO_API_KEY`) + `EMAIL_FROM_ADDRESS` | 3,000 emails/mo (Resend) or 300/day (Brevo) |
+| **CRM Sync** | **HubSpot Free** or **Zoho CRM Free** | `HUBSPOT_API_KEY` or `ZOHO_API_KEY` | Up to 1,000 contacts (HubSpot) / 5,000 API calls/day (Zoho) |
+| **Calendar Booking** | **Google Calendar API** or **Microsoft Outlook** | `GOOGLE_CALENDAR_ACCESS_TOKEN` or `OUTLOOK_ACCESS_TOKEN` | Free OAuth API quotas |
+
+## How to Activate Any Provider on Vercel (1 Minute)
+1. Sign up for the free tier (no credit card required for Gemini, Tavily/Serper, Hunter/Prospeo, Resend, HubSpot Free, Google Calendar).
+2. Copy the API key into **Vercel -> Project Settings -> Environment Variables** using the exact variable name above.
+3. Click **Save** and **Redeploy**.
+4. Open **Integrations** in M.A.R.C.8 and click **Test Connection** — status will automatically switch from `sandbox` to **`configured`**.

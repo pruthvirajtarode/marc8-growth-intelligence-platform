@@ -34,34 +34,47 @@ class Settings(BaseSettings):
     BOOTSTRAP_WORKSPACE_NAME: str = "M.A.R.C.8 Default Workspace"
 
     # External provider configs (blank = sandbox/unconfigured)
-    LLM_PROVIDER: str = "sandbox"
+    LLM_PROVIDER: str = "sandbox"  # gemini | groq | openrouter | openai | sandbox
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o-mini"
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    OPENROUTER_API_KEY: str = ""
+    OPENROUTER_MODEL: str = "meta-llama/llama-3.3-70b-instruct:free"
 
-    SEARCH_PROVIDER: str = "sandbox"
+    SEARCH_PROVIDER: str = "sandbox"  # tavily | serper | brave | custom | sandbox
     SEARCH_API_KEY: str = ""
+    TAVILY_API_KEY: str = ""
+    SERPER_API_KEY: str = ""
+    SEARCH_BASE_URL: str = ""
 
-    DATA_PROVIDER: str = "sandbox"
+    DATA_PROVIDER: str = "sandbox"  # hunter | prospeo | apollo | sandbox
     DATA_PROVIDER_API_KEY: str = ""
+    HUNTER_API_KEY: str = ""
+    PROSPEO_API_KEY: str = ""
 
-    EMAIL_PROVIDER: str = "sandbox"
+    EMAIL_PROVIDER: str = "sandbox"  # resend | brevo | sendgrid | smtp | sandbox
     EMAIL_API_KEY: str = ""
-    EMAIL_FROM_ADDRESS: str = "outreach@example.com"
+    RESEND_API_KEY: str = ""
+    BREVO_API_KEY: str = ""
+    EMAIL_FROM_ADDRESS: str = "onboarding@resend.dev"
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
 
-    CRM_PROVIDER: str = "sandbox"
+    CRM_PROVIDER: str = "sandbox"  # hubspot | zoho | salesforce | sandbox
     HUBSPOT_API_KEY: str = ""
     ZOHO_API_KEY: str = ""
+    ZOHO_API_DOMAIN: str = "https://www.zohoapis.com"
     SALESFORCE_ACCESS_TOKEN: str = ""
     SALESFORCE_INSTANCE_URL: str = ""
 
-    CALENDAR_PROVIDER: str = "sandbox"
+    CALENDAR_PROVIDER: str = "sandbox"  # google_calendar | microsoft_outlook | sandbox
     GOOGLE_CALENDAR_CREDENTIALS_JSON: str = ""
+    GOOGLE_CALENDAR_ACCESS_TOKEN: str = ""
     OUTLOOK_ACCESS_TOKEN: str = ""
 
     @property

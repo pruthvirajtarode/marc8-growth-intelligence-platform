@@ -1,6 +1,8 @@
 import re
+import smtplib
 import uuid
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from typing import Any, Dict, List, Optional
 import httpx
 from bs4 import BeautifulSoup
@@ -9,60 +11,83 @@ from app.integrations.base import AdapterResult
 
 
 class LLMProviderAdapter:
-    """Routes LLM calls to configured OpenAI/Gemini APIs or deterministic sandbox."""
+    """Routes LLM calls to Gemini, Groq, OpenRouter, or OpenAI (auto-detected if key is set), else sandbox."""
 
     def __init__(self):
         self.settings = get_settings()
 
+    def _active_provider(self) -> str:
+        s = self.settings
+        pref = (s.LLM_PROVIDER or "").lower()
+        if pref == "gemini" and s.GEMINI_API_KEY:
+            return "gemini"
+        if pref == "groq" and s.GROQ_API_KEY:
+            return "groq"
+        if pref == "openrouter" and s.OPENROUTER_API_KEY:
+            return "openrouter"
+        if pref == "openai" and s.OPENAI_API_KEY:
+            return "openai"
+        # Auto-detect if user pasted any key directly in Vercel env vars without changing LLM_PROVIDER
+        if s.GEMINI_API_KEY:
+            return "gemini"
+        if s.GROQ_API_KEY:
+            return "groq"
+        if s.OPENROUTER_API_KEY:
+            return "openrouter"
+        if s.OPENAI_API_KEY:
+            return "openai"
+        return "sandbox"
+
     def is_live(self) -> bool:
-        return bool(
-            (self.settings.LLM_PROVIDER == "openai" and self.settings.OPENAI_API_KEY)
-            or (self.settings.LLM_PROVIDER == "gemini" and self.settings.GEMINI_API_KEY)
-        )
+        return self._active_provider() != "sandbox"
+
+    def _call_openai_compat(
+        self, url: str, api_key: str, model: str, provider_tag: str, system_prompt: str, user_prompt: str, fallback_text: str, prompt_tokens: int
+    ) -> AdapterResult:
+        try:
+            with httpx.Client(timeout=20.0) as client:
+                resp = client.post(
+                    url,
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                        "temperature": 0.3,
+                    },
+                )
+                resp.raise_for_status()
+                body = resp.json()
+                text = body["choices"][0]["message"]["content"]
+                usage = body.get("usage", {})
+                pt = usage.get("prompt_tokens", prompt_tokens)
+                ct = usage.get("completion_tokens", max(1, len(text) // 4))
+                return AdapterResult(
+                    provider=f"{provider_tag}:{model}",
+                    mode="live",
+                    data={"text": text},
+                    prompt_tokens=pt,
+                    completion_tokens=ct,
+                    estimated_cost_usd=0.0 if provider_tag in ("groq", "openrouter") else round((pt * 0.00015 + ct * 0.0006) / 1000, 6),
+                )
+        except Exception as exc:
+            return AdapterResult(
+                provider=f"{provider_tag}:{model}",
+                mode="sandbox",
+                success=True,
+                data={"text": fallback_text, "fallback_reason": str(exc)},
+                prompt_tokens=prompt_tokens,
+                completion_tokens=max(1, len(fallback_text) // 4),
+                estimated_cost_usd=0.0,
+            )
 
     def generate(self, system_prompt: str, user_prompt: str, fallback_text: str) -> AdapterResult:
         prompt_tokens = max(1, (len(system_prompt) + len(user_prompt)) // 4)
-        if self.settings.LLM_PROVIDER == "openai" and self.settings.OPENAI_API_KEY:
-            try:
-                with httpx.Client(timeout=20.0) as client:
-                    resp = client.post(
-                        "https://api.openai.com/v1/chat/completions",
-                        headers={"Authorization": f"Bearer {self.settings.OPENAI_API_KEY}"},
-                        json={
-                            "model": self.settings.OPENAI_MODEL,
-                            "messages": [
-                                {"role": "system", "content": system_prompt},
-                                {"role": "user", "content": user_prompt},
-                            ],
-                            "temperature": 0.3,
-                        },
-                    )
-                    resp.raise_for_status()
-                    body = resp.json()
-                    text = body["choices"][0]["message"]["content"]
-                    usage = body.get("usage", {})
-                    pt = usage.get("prompt_tokens", prompt_tokens)
-                    ct = usage.get("completion_tokens", max(1, len(text) // 4))
-                    return AdapterResult(
-                        provider=f"openai:{self.settings.OPENAI_MODEL}",
-                        mode="live",
-                        data={"text": text},
-                        prompt_tokens=pt,
-                        completion_tokens=ct,
-                        estimated_cost_usd=round((pt * 0.00015 + ct * 0.0006) / 1000, 6),
-                    )
-            except Exception as exc:
-                return AdapterResult(
-                    provider=f"openai:{self.settings.OPENAI_MODEL}",
-                    mode="sandbox",
-                    success=True,
-                    data={"text": fallback_text, "fallback_reason": str(exc)},
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=max(1, len(fallback_text) // 4),
-                    estimated_cost_usd=0.0,
-                )
+        active = self._active_provider()
 
-        if self.settings.LLM_PROVIDER == "gemini" and self.settings.GEMINI_API_KEY:
+        if active == "gemini":
             try:
                 url = (
                     f"https://generativelanguage.googleapis.com/v1beta/models/"
@@ -71,11 +96,7 @@ class LLMProviderAdapter:
                 with httpx.Client(timeout=20.0) as client:
                     resp = client.post(
                         url,
-                        json={
-                            "contents": [
-                                {"parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}
-                            ]
-                        },
+                        json={"contents": [{"parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}]},
                     )
                     resp.raise_for_status()
                     body = resp.json()
@@ -87,7 +108,7 @@ class LLMProviderAdapter:
                         data={"text": text},
                         prompt_tokens=prompt_tokens,
                         completion_tokens=ct,
-                        estimated_cost_usd=round((prompt_tokens * 0.0001 + ct * 0.0004) / 1000, 6),
+                        estimated_cost_usd=0.0,
                     )
             except Exception as exc:
                 return AdapterResult(
@@ -100,6 +121,42 @@ class LLMProviderAdapter:
                     estimated_cost_usd=0.0,
                 )
 
+        if active == "groq":
+            return self._call_openai_compat(
+                "https://api.groq.com/openai/v1/chat/completions",
+                self.settings.GROQ_API_KEY,
+                self.settings.GROQ_MODEL,
+                "groq",
+                system_prompt,
+                user_prompt,
+                fallback_text,
+                prompt_tokens,
+            )
+
+        if active == "openrouter":
+            return self._call_openai_compat(
+                "https://openrouter.ai/api/v1/chat/completions",
+                self.settings.OPENROUTER_API_KEY,
+                self.settings.OPENROUTER_MODEL,
+                "openrouter",
+                system_prompt,
+                user_prompt,
+                fallback_text,
+                prompt_tokens,
+            )
+
+        if active == "openai":
+            return self._call_openai_compat(
+                "https://api.openai.com/v1/chat/completions",
+                self.settings.OPENAI_API_KEY,
+                self.settings.OPENAI_MODEL,
+                "openai",
+                system_prompt,
+                user_prompt,
+                fallback_text,
+                prompt_tokens,
+            )
+
         ct = max(1, len(fallback_text) // 4)
         return AdapterResult(
             provider="sandbox_deterministic",
@@ -109,6 +166,122 @@ class LLMProviderAdapter:
             completion_tokens=ct,
             estimated_cost_usd=0.0,
         )
+
+
+class SearchProviderAdapter:
+    """Live web & market search via Tavily, Serper, Brave, or self-hosted FreeSearch."""
+
+    def __init__(self):
+        self.settings = get_settings()
+
+    def search(self, query: str, max_results: int = 5) -> AdapterResult:
+        s = self.settings
+        tavily_key = s.TAVILY_API_KEY or (s.SEARCH_API_KEY if s.SEARCH_PROVIDER == "tavily" else "")
+        serper_key = s.SERPER_API_KEY or (s.SEARCH_API_KEY if s.SEARCH_PROVIDER == "serper" else "")
+
+        if tavily_key:
+            try:
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.post(
+                        "https://api.tavily.com/search",
+                        json={"api_key": tavily_key, "query": query, "max_results": max_results},
+                    )
+                    resp.raise_for_status()
+                    results = [
+                        {"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("content", "")[:240]}
+                        for r in resp.json().get("results", [])[:max_results]
+                    ]
+                    return AdapterResult(provider="tavily", mode="live", success=True, data={"results": results})
+            except Exception as exc:
+                return AdapterResult(provider="tavily", mode="sandbox", success=False, error=str(exc), data={"results": []})
+
+        if serper_key:
+            try:
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.post(
+                        "https://google.serper.dev/search",
+                        headers={"X-API-KEY": serper_key, "Content-Type": "application/json"},
+                        json={"q": query, "num": max_results},
+                    )
+                    resp.raise_for_status()
+                    results = [
+                        {"title": r.get("title", ""), "url": r.get("link", ""), "snippet": r.get("snippet", "")[:240]}
+                        for r in resp.json().get("organic", [])[:max_results]
+                    ]
+                    return AdapterResult(provider="serper", mode="live", success=True, data={"results": results})
+            except Exception as exc:
+                return AdapterResult(provider="serper", mode="sandbox", success=False, error=str(exc), data={"results": []})
+
+        return AdapterResult(provider="search_sandbox", mode="sandbox", success=True, data={"results": []})
+
+
+class ContactDataAdapter:
+    """Decision-maker discovery & email verification via Hunter.io or Prospeo (free tiers supported)."""
+
+    def __init__(self):
+        self.settings = get_settings()
+
+    def discover_by_domain(self, domain: str, limit: int = 5) -> AdapterResult:
+        s = self.settings
+        hunter_key = s.HUNTER_API_KEY or (s.DATA_PROVIDER_API_KEY if s.DATA_PROVIDER == "hunter" else "")
+        prospeo_key = s.PROSPEO_API_KEY or (s.DATA_PROVIDER_API_KEY if s.DATA_PROVIDER == "prospeo" else "")
+
+        if hunter_key:
+            try:
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.get(
+                        "https://api.hunter.io/v2/domain-search",
+                        params={"domain": domain, "api_key": hunter_key, "limit": limit},
+                    )
+                    resp.raise_for_status()
+                    emails = resp.json().get("data", {}).get("emails", [])
+                    contacts = []
+                    for e in emails[:limit]:
+                        full_name = f"{e.get('first_name') or ''} {e.get('last_name') or ''}".strip() or e.get("value", "").split("@")[0]
+                        verif = e.get("verification", {}).get("status", "unverified")
+                        contacts.append(
+                            {
+                                "full_name": full_name,
+                                "job_title": e.get("position") or "Decision Maker",
+                                "department": e.get("department") or "Business",
+                                "email": e.get("value"),
+                                "linkedin_url": e.get("linkedin"),
+                                "source_provider": "hunter.io",
+                                "source_url": f"https://{domain}",
+                                "verification_status": "verified" if verif == "valid" else "unverified",
+                            }
+                        )
+                    return AdapterResult(provider="hunter.io", mode="live", success=True, data={"contacts": contacts})
+            except Exception as exc:
+                return AdapterResult(provider="hunter.io", mode="sandbox", success=False, error=str(exc), data={"contacts": []})
+
+        if prospeo_key:
+            try:
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.post(
+                        "https://api.prospeo.io/domain-search",
+                        headers={"X-KEY": prospeo_key, "Content-Type": "application/json"},
+                        json={"company": domain, "limit": limit},
+                    )
+                    resp.raise_for_status()
+                    emails = resp.json().get("response", {}).get("email_list", [])
+                    contacts = [
+                        {
+                            "full_name": f"{e.get('first_name') or ''} {e.get('last_name') or ''}".strip() or e.get("email", "").split("@")[0],
+                            "job_title": e.get("title") or "Decision Maker",
+                            "department": "Business",
+                            "email": e.get("email"),
+                            "source_provider": "prospeo",
+                            "source_url": f"https://{domain}",
+                            "verification_status": "verified" if e.get("verification", {}).get("status") == "VALID" else "unverified",
+                        }
+                        for e in emails[:limit]
+                    ]
+                    return AdapterResult(provider="prospeo", mode="live", success=True, data={"contacts": contacts})
+            except Exception as exc:
+                return AdapterResult(provider="prospeo", mode="sandbox", success=False, error=str(exc), data={"contacts": []})
+
+        return AdapterResult(provider="contact_sandbox", mode="sandbox", success=True, data={"contacts": []})
 
 
 class WebsiteAnalyzerAdapter:
@@ -199,7 +372,7 @@ class WebsiteAnalyzerAdapter:
 
 
 class EmailDeliveryAdapter:
-    """Sends approved outreach via configured provider or sandbox."""
+    """Sends approved outreach via Resend, Brevo, SendGrid, SMTP (Mailtrap/SMTP2GO), or Sandbox."""
 
     def __init__(self):
         self.settings = get_settings()
@@ -207,15 +380,79 @@ class EmailDeliveryAdapter:
     def send_email(
         self, to_email: str, subject: str, body: str, unsubscribe_url: Optional[str] = None
     ) -> AdapterResult:
-        if self.settings.EMAIL_PROVIDER == "sendgrid" and self.settings.EMAIL_API_KEY:
+        s = self.settings
+        resend_key = s.RESEND_API_KEY or (s.EMAIL_API_KEY if s.EMAIL_PROVIDER == "resend" else "")
+        brevo_key = s.BREVO_API_KEY or (s.EMAIL_API_KEY if s.EMAIL_PROVIDER == "brevo" else "")
+
+        if resend_key:
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.post(
+                        "https://api.resend.com/emails",
+                        headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+                        json={
+                            "from": s.EMAIL_FROM_ADDRESS or "onboarding@resend.dev",
+                            "to": [to_email],
+                            "subject": subject,
+                            "text": body,
+                        },
+                    )
+                    resp.raise_for_status()
+                    msg_id = resp.json().get("id", f"resend-{uuid.uuid4().hex[:12]}")
+                    return AdapterResult(
+                        provider="resend",
+                        mode="live",
+                        success=True,
+                        data={"message_id": msg_id, "delivery_status": "sent_live"},
+                    )
+            except Exception as exc:
+                return AdapterResult(
+                    provider="resend",
+                    mode="live",
+                    success=False,
+                    error=str(exc),
+                    data={"delivery_status": "failed"},
+                )
+
+        if brevo_key:
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.post(
+                        "https://api.brevo.com/v3/smtp/email",
+                        headers={"api-key": brevo_key, "Content-Type": "application/json"},
+                        json={
+                            "sender": {"email": s.EMAIL_FROM_ADDRESS, "name": "M.A.R.C.8"},
+                            "to": [{"email": to_email}],
+                            "subject": subject,
+                            "textContent": body,
+                        },
+                    )
+                    resp.raise_for_status()
+                    msg_id = resp.json().get("messageId", f"brevo-{uuid.uuid4().hex[:12]}")
+                    return AdapterResult(
+                        provider="brevo",
+                        mode="live",
+                        success=True,
+                        data={"message_id": msg_id, "delivery_status": "sent_live"},
+                    )
+            except Exception as exc:
+                return AdapterResult(
+                    provider="brevo",
+                    mode="live",
+                    success=False,
+                    error=str(exc),
+                    data={"delivery_status": "failed"},
+                )
+
+        if s.EMAIL_PROVIDER == "sendgrid" and s.EMAIL_API_KEY:
             try:
                 with httpx.Client(timeout=15.0) as client:
                     resp = client.post(
                         "https://api.sendgrid.com/v3/mail/send",
-                        headers={"Authorization": f"Bearer {self.settings.EMAIL_API_KEY}"},
+                        headers={"Authorization": f"Bearer {s.EMAIL_API_KEY}"},
                         json={
                             "personalizations": [{"to": [{"email": to_email}]}],
-                            "from": {"email": self.settings.EMAIL_FROM_ADDRESS},
+                            "from": {"email": s.EMAIL_FROM_ADDRESS},
                             "subject": subject,
                             "content": [{"type": "text/plain", "value": body}],
                         },
@@ -237,7 +474,32 @@ class EmailDeliveryAdapter:
                     data={"delivery_status": "failed"},
                 )
 
-        # Sandbox mode: clearly marked sent_sandbox
+        if s.SMTP_HOST and s.SMTP_USER and s.SMTP_PASSWORD:
+            try:
+                msg = EmailMessage()
+                msg["Subject"] = subject
+                msg["From"] = s.EMAIL_FROM_ADDRESS
+                msg["To"] = to_email
+                msg.set_content(body)
+                with smtplib.SMTP(s.SMTP_HOST, s.SMTP_PORT, timeout=15) as server:
+                    server.starttls()
+                    server.login(s.SMTP_USER, s.SMTP_PASSWORD)
+                    server.send_message(msg)
+                return AdapterResult(
+                    provider="smtp",
+                    mode="live",
+                    success=True,
+                    data={"message_id": f"smtp-{uuid.uuid4().hex[:12]}", "delivery_status": "sent_live"},
+                )
+            except Exception as exc:
+                return AdapterResult(
+                    provider="smtp",
+                    mode="live",
+                    success=False,
+                    error=str(exc),
+                    data={"delivery_status": "failed"},
+                )
+
         return AdapterResult(
             provider="email_sandbox",
             mode="sandbox",
@@ -246,13 +508,13 @@ class EmailDeliveryAdapter:
                 "message_id": f"sandbox-msg-{uuid.uuid4().hex[:12]}",
                 "delivery_status": "sent_sandbox",
                 "to": to_email,
-                "unsubscribe_header": unsubscribe_url or "List-Unsubscribe: <mailto:optout@marc8.local>",
+                "unsubscribe_header": unsubscribe_url or "List-Unsubscribe: <mailto:optout@marc8.io>",
             },
         )
 
 
 class CRMAdapter:
-    """Adapter for HubSpot, Zoho, and Salesforce CRM sync."""
+    """Adapter for HubSpot Free, Zoho CRM Free, and Salesforce CRM sync."""
 
     def __init__(self):
         self.settings = get_settings()
@@ -283,6 +545,31 @@ class CRMAdapter:
                     data={"crm_sync_status": "failed"},
                 )
 
+        if provider == "zoho" and self.settings.ZOHO_API_KEY:
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.post(
+                        f"{self.settings.ZOHO_API_DOMAIN}/crm/v2/Deals",
+                        headers={"Authorization": f"Zoho-oauthtoken {self.settings.ZOHO_API_KEY}"},
+                        json={"data": [{"Deal_Name": payload.get("title", "M.A.R.C.8 Opportunity"), "Stage": "Qualification"}]},
+                    )
+                    resp.raise_for_status()
+                    record_id = resp.json().get("data", [{}])[0].get("details", {}).get("id", f"zoho-{uuid.uuid4().hex[:8]}")
+                    return AdapterResult(
+                        provider="zoho",
+                        mode="live",
+                        success=True,
+                        data={"crm_record_id": str(record_id), "crm_sync_status": "synced_live"},
+                    )
+            except Exception as exc:
+                return AdapterResult(
+                    provider="zoho",
+                    mode="live",
+                    success=False,
+                    error=str(exc),
+                    data={"crm_sync_status": "failed"},
+                )
+
         return AdapterResult(
             provider=provider or "sandbox",
             mode="sandbox",
@@ -296,7 +583,7 @@ class CRMAdapter:
 
 
 class CalendarAdapter:
-    """Adapter for Google Calendar & Microsoft Outlook availability and booking."""
+    """Adapter for Google Calendar API & Microsoft Outlook Graph API."""
 
     def __init__(self):
         self.settings = get_settings()
@@ -311,13 +598,7 @@ class CalendarAdapter:
             for hour in (14, 16, 18):
                 start = day.replace(hour=hour)
                 end = start + timedelta(minutes=30)
-                slots.append(
-                    {
-                        "start": start.isoformat(),
-                        "end": end.isoformat(),
-                        "timezone": "UTC",
-                    }
-                )
+                slots.append({"start": start.isoformat(), "end": end.isoformat(), "timezone": "UTC"})
         return slots[:9]
 
     def book_meeting(
@@ -329,24 +610,75 @@ class CalendarAdapter:
         attendee_email: str,
         simulate_provider_confirmation: bool = False,
     ) -> AdapterResult:
-        # Only mark provider_confirmed=True when a real configured provider confirms,
-        # OR when explicitly confirmed via a sandbox confirmation webhook/action.
-        is_configured = (
-            (provider == "google_calendar" and bool(self.settings.GOOGLE_CALENDAR_CREDENTIALS_JSON))
-            or (provider == "microsoft_outlook" and bool(self.settings.OUTLOOK_ACCESS_TOKEN))
-        )
-        if is_configured:
-            return AdapterResult(
-                provider=provider,
-                mode="live",
-                success=True,
-                data={
-                    "provider_event_id": f"{provider}-{uuid.uuid4().hex[:12]}",
-                    "meeting_link": f"https://meet.marc8.local/{uuid.uuid4().hex[:8]}",
-                    "provider_confirmed": True,
-                    "status": "confirmed",
-                },
-            )
+        if provider == "google_calendar" and self.settings.GOOGLE_CALENDAR_ACCESS_TOKEN:
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.post(
+                        "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+                        headers={"Authorization": f"Bearer {self.settings.GOOGLE_CALENDAR_ACCESS_TOKEN}"},
+                        json={
+                            "summary": title,
+                            "start": {"dateTime": start.isoformat()},
+                            "end": {"dateTime": end.isoformat()},
+                            "attendees": [{"email": attendee_email}],
+                        },
+                    )
+                    resp.raise_for_status()
+                    ev = resp.json()
+                    return AdapterResult(
+                        provider="google_calendar",
+                        mode="live",
+                        success=True,
+                        data={
+                            "provider_event_id": ev.get("id"),
+                            "meeting_link": ev.get("hangoutLink") or ev.get("htmlLink"),
+                            "provider_confirmed": True,
+                            "status": "confirmed",
+                        },
+                    )
+            except Exception as exc:
+                return AdapterResult(
+                    provider="google_calendar",
+                    mode="sandbox",
+                    success=False,
+                    error=str(exc),
+                    data={"provider_confirmed": False, "status": "pending_confirmation"},
+                )
+
+        if provider == "microsoft_outlook" and self.settings.OUTLOOK_ACCESS_TOKEN:
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.post(
+                        "https://graph.microsoft.com/v1.0/me/events",
+                        headers={"Authorization": f"Bearer {self.settings.OUTLOOK_ACCESS_TOKEN}"},
+                        json={
+                            "subject": title,
+                            "start": {"dateTime": start.isoformat(), "timeZone": "UTC"},
+                            "end": {"dateTime": end.isoformat(), "timeZone": "UTC"},
+                            "attendees": [{"emailAddress": {"address": attendee_email}, "type": "required"}],
+                        },
+                    )
+                    resp.raise_for_status()
+                    ev = resp.json()
+                    return AdapterResult(
+                        provider="microsoft_outlook",
+                        mode="live",
+                        success=True,
+                        data={
+                            "provider_event_id": ev.get("id"),
+                            "meeting_link": ev.get("webLink"),
+                            "provider_confirmed": True,
+                            "status": "confirmed",
+                        },
+                    )
+            except Exception as exc:
+                return AdapterResult(
+                    provider="microsoft_outlook",
+                    mode="sandbox",
+                    success=False,
+                    error=str(exc),
+                    data={"provider_confirmed": False, "status": "pending_confirmation"},
+                )
 
         return AdapterResult(
             provider=provider or "sandbox",
