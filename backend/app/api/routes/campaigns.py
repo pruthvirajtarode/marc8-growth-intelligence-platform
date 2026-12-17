@@ -232,8 +232,18 @@ def _extract_clean_company_from_results(results: list[dict]) -> tuple[Optional[s
         if any(host == agg or host.endswith(f".{agg}") for agg in _AGGREGATOR_DOMAINS):
             continue
         base_url = f"https://{host}"
-        raw_title = (r.get("title") or "").split("|")[0].split("-")[0].split(":")[0].strip()
-        name = raw_title[:60] if 2 <= len(raw_title) <= 60 else host.split(".")[0].replace("-", " ").title()
+        domain_brand = host.split(".")[0].replace("-", " ").replace("_", " ").title()
+        raw_title = (r.get("title") or "").split("|")[0].split(" - ")[0].split(":")[0].strip()
+        lower_t = raw_title.lower()
+        is_article_title = (
+            "?" in raw_title
+            or len(raw_title.split()) > 4
+            or any(
+                lower_t.startswith(prefix)
+                for prefix in ("what ", "how ", "why ", "top ", "best ", "list ", "guide ", "the ", "10 ", "20 ", "50 ")
+            )
+        )
+        name = domain_brand if (not raw_title or is_article_title) else raw_title[:60]
         return name, base_url
     return None, None
 

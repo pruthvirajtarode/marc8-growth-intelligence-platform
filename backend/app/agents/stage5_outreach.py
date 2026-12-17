@@ -66,10 +66,37 @@ class CopywritingAgent:
         )
 
         llm_res = self.llm.generate(
-            system_prompt="You are the M.A.R.C.8 Copywriting Agent. Write concise, evidence-led B2B outreach without fabricating metrics.",
-            user_prompt=f"Write a short personalized {channel} message to {contact_name} ({contact_title}) at {company_name} about {offer['matched_service']} referencing: {gap_line}.",
+            system_prompt=(
+                "You are the M.A.R.C.8 Copywriting Agent for CANVASA. Write concise, evidence-led B2B outreach "
+                "without fabricating metrics. NEVER include a 'Subject:' line in the body. NEVER use bracket "
+                "placeholders like [Company Name], [Your Name], or [Name] — always use the real names provided "
+                "and sign off as 'CANVASA Growth Team'."
+            ),
+            user_prompt=(
+                f"Write a short personalized {channel} message body (no Subject line, no bracket placeholders) "
+                f"to {contact_name} ({contact_title}) at {company_name} about {offer['matched_service']} "
+                f"referencing: {gap_line}. Sign off as CANVASA Growth Team."
+            ),
             fallback_text=fallback_body,
         )
+
+        raw_body = (llm_res.data.get("text") or fallback_body).strip()
+        # Strip accidental leading "Subject: ..." line from LLM output
+        lines = raw_body.splitlines()
+        while lines and lines[0].strip().lower().startswith("subject:"):
+            lines.pop(0)
+        clean_body = "\n".join(lines).lstrip()
+        # Replace any accidental bracket placeholders with real values
+        for placeholder, replacement in [
+            ("[Company Name]", company_name),
+            ("[company name]", company_name),
+            ("[Contact Name]", first_name),
+            ("[First Name]", first_name),
+            ("[Your Name]", "CANVASA Growth Team"),
+            ("[Sender Name]", "CANVASA Growth Team"),
+            ("[Your Title]", "Growth Intelligence Specialist"),
+        ]:
+            clean_body = clean_body.replace(placeholder, replacement)
 
         follow_ups: List[Dict[str, Any]] = [
             {
@@ -99,7 +126,7 @@ class CopywritingAgent:
                 "channel": channel,
                 "matched_service": offer["matched_service"],
                 "subject": subject,
-                "body": llm_res.data["text"],
+                "body": clean_body,
                 "mini_audit_summary": offer["mini_audit_summary"],
                 "follow_up_sequence": follow_ups,
                 "approval_status": "pending_approval",

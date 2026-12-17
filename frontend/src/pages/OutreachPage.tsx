@@ -116,8 +116,16 @@ export const OutreachPage: React.FC = () => {
     setError(null);
     setSuccess(null);
     try {
-      const res = await apiRequest<OutreachAsset>(`/api/outreach/${id}/send`, { method: "POST" });
-      setSuccess(`Outreach dispatched (delivery status: ${res.delivery_status}).`);
+      const res = await apiRequest<OutreachAsset & { provider_error?: string }>(`/api/outreach/${id}/send`, {
+        method: "POST",
+      });
+      if (res.delivery_status === "failed") {
+        setError(
+          `Email delivery blocked by provider (status: failed). Note: With Resend's free testing sender (onboarding@resend.dev), emails can only be sent to the Resend account owner's email address until a custom domain is verified in Resend.`
+        );
+      } else {
+        setSuccess(`Outreach dispatched successfully (delivery status: ${res.delivery_status}).`);
+      }
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Send failed");
