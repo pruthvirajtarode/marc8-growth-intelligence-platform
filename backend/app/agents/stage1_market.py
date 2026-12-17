@@ -45,23 +45,40 @@ class MarketResearchAgent:
             if r.get("url")
         ]
 
-        for idx, sub in enumerate(sub_industries[:4]):
-            score = base_scores[idx] if idx < len(base_scores) else 68.0
-            fallback = (
+        target_subs = sub_industries[:4]
+        fallback_lines = [
+            (
                 f"Structured opportunity assessment for {sub} in {geography}: strong fit for "
                 f"{target_service} based on B2B buyer digitization, competitive differentiation gaps, "
                 f"and measurable demand for pipeline optimization."
             )
-            llm_res = self.llm.generate(
-                system_prompt="You are the M.A.R.C.8 Market Research Agent. Produce concise, evidence-oriented market rationale without fabricating statistics.",
-                user_prompt=f"Assess B2B opportunity for sub-industry '{sub}' in '{geography}' for service '{target_service}'.",
-                fallback_text=fallback,
-            )
-            total_pt += llm_res.prompt_tokens
-            total_ct += llm_res.completion_tokens
-            total_cost += llm_res.estimated_cost_usd
-            if llm_res.mode == "live":
-                provider_mode = "live"
+            for sub in target_subs
+        ]
+        batched_fallback = "\n---\n".join(fallback_lines)
+        llm_res = self.llm.generate(
+            system_prompt=(
+                "You are the M.A.R.C.8 Market Research Agent. Produce concise, evidence-oriented "
+                "market rationales (2 sentences each) without fabricating statistics. "
+                "Separate each sub-industry rationale with a line containing only '---'."
+            ),
+            user_prompt=(
+                f"Assess B2B opportunity in '{geography}' for service '{target_service}' across these "
+                f"{len(target_subs)} sub-industries in order:\n"
+                + "\n".join(f"{i + 1}. {sub}" for i, sub in enumerate(target_subs))
+            ),
+            fallback_text=batched_fallback,
+        )
+        total_pt = llm_res.prompt_tokens
+        total_ct = llm_res.completion_tokens
+        total_cost = llm_res.estimated_cost_usd
+        if llm_res.mode == "live":
+            provider_mode = "live"
+
+        raw_parts = [p.strip() for p in llm_res.data["text"].split("---") if p.strip()]
+
+        for idx, sub in enumerate(target_subs):
+            score = base_scores[idx] if idx < len(base_scores) else 68.0
+            rationale_text = raw_parts[idx] if idx < len(raw_parts) else fallback_lines[idx]
 
             opportunities.append(
                 {
@@ -76,7 +93,7 @@ class MarketResearchAgent:
                     ],
                     "opportunity_score": score,
                     "rank": idx + 1,
-                    "rationale": llm_res.data["text"],
+                    "rationale": rationale_text,
                     "research_sources": live_sources
                     if live_sources
                     else [

@@ -307,6 +307,13 @@ export const CampaignsPage: React.FC = () => {
                 </div>
               </div>
 
+              {runningId === c.id && (
+                <div className="mt-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900">
+                  <span className="h-2 w-2 animate-ping rounded-full bg-marc-cyan" />
+                  Running M.A.R.C.8 AI Pipeline (Stages 1 → 5): Market Research → ICP → Company Discovery &amp; Audit → Lead Qualification → Outreach Drafts...
+                </div>
+              )}
+
               <div className="mt-4 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-8">
                 {STAGES.map((s) => {
                   const active = s.num <= c.current_stage;

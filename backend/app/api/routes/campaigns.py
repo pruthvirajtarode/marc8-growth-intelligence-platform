@@ -10,6 +10,7 @@ from app.agents.stage4_leads import LeadDiscoveryAgent
 from app.agents.stage5_outreach import CopywritingAgent
 from app.api.deps import require_permission
 from app.core.database import get_db
+from app.integrations.providers import SearchProviderAdapter
 from app.models.entities import (
     BuyerPersona,
     Campaign,
@@ -174,6 +175,89 @@ def pause_campaign(
     return _serialize(orch.pause_campaign(campaign))
 
 
+_AGGREGATOR_DOMAINS = {
+    "wikipedia.org",
+    "linkedin.com",
+    "clutch.co",
+    "g2.com",
+    "crunchbase.com",
+    "forbes.com",
+    "reddit.com",
+    "youtube.com",
+    "medium.com",
+    "instagram.com",
+    "facebook.com",
+    "x.com",
+    "twitter.com",
+    "github.com",
+    "glassdoor.com",
+    "indeed.com",
+    "ambitionbox.com",
+    "yelp.com",
+    "trustpilot.com",
+    "capterra.com",
+    "statista.com",
+    "gartner.com",
+    "mckinsey.com",
+    "builtin.com",
+    "goodfirms.co",
+    "designrush.com",
+    "sortlist.com",
+    "tracxn.com",
+    "zoominfo.com",
+    "bloomberg.com",
+    "techcrunch.com",
+    "inc42.com",
+    "yourstory.com",
+    "economictimes.indiatimes.com",
+    "amazon.com",
+    "amazon.in",
+    "google.com",
+    "bing.com",
+    "quora.com",
+    "pinterest.com",
+    "tiktok.com",
+}
+
+
+def _extract_clean_company_from_results(results: list[dict]) -> tuple[Optional[str], Optional[str]]:
+    for r in results:
+        url = (r.get("url") or "").strip()
+        if not url.startswith(("http://", "https://")):
+            continue
+        parsed = urlparse(url)
+        host = (parsed.netloc or "").lower().replace("www.", "")
+        if not host or "." not in host:
+            continue
+        if any(host == agg or host.endswith(f".{agg}") for agg in _AGGREGATOR_DOMAINS):
+            continue
+        base_url = f"https://{host}"
+        raw_title = (r.get("title") or "").split("|")[0].split("-")[0].split(":")[0].strip()
+        name = raw_title[:60] if 2 <= len(raw_title) <= 60 else host.split(".")[0].replace("-", " ").title()
+        return name, base_url
+    return None, None
+
+
+def _discover_target_company(industry: str, geography: str, stage1_sources: list[dict]) -> tuple[str, str, str]:
+    """Auto-discover a real prospect company via live Tavily search so Stages 3-5 never stall at Stage 2."""
+    search_res = SearchProviderAdapter().search(
+        f"top {industry} brand company {geography} official website",
+        max_results=6,
+    )
+    if search_res.mode == "live" and search_res.data.get("results"):
+        name, url = _extract_clean_company_from_results(search_res.data["results"])
+        if name and url:
+            return name, url, "tavily_auto_discovery"
+
+    name, url = _extract_clean_company_from_results(stage1_sources)
+    if name and url:
+        return name, url, "stage1_market_discovery"
+
+    # Deterministic fallback for offline/sandbox testing so Stages 3-5 still complete cleanly
+    slug = "".join(ch for ch in industry.lower() if ch.isalnum())[:18] or "enterprise"
+    return f"{industry.strip()} Prospect Co", f"https://{slug}-demo.example.com", "pipeline_auto_fallback"
+
+
 class CampaignRunPipelineRequest(BaseModel):
     industry: str = Field(default="B2B SaaS", min_length=2, max_length=200)
     geography: str = Field(default="North America", min_length=2, max_length=200)
@@ -304,30 +388,45 @@ def run_campaign_pipeline(
         campaign.selected_icp_id = icp.id
         db.flush()
 
-        # Stage 3: Company Intelligence (use linked company or provided target company)
+        # Stage 3: Company Intelligence (use linked company, provided target company, or live Tavily auto-discovery)
         company = (
             db.query(Company)
             .filter(Company.workspace_id == ws_id, Company.campaign_id == campaign.id)
             .first()
         )
-        if not company and payload.target_company_url:
-            raw_url = payload.target_company_url.strip()
-            norm_url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
-            domain = urlparse(norm_url).netloc.lower().replace("www.", "") or raw_url.lower()
+        if not company:
+            if payload.target_company_url:
+                raw_url = payload.target_company_url.strip()
+                norm_url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
+                domain = urlparse(norm_url).netloc.lower().replace("www.", "") or raw_url.lower()
+                comp_name = (payload.target_company_name or domain.split(".")[0].title()).strip()
+                src_provider = "campaign_pipeline"
+            else:
+                stage1_sources = []
+                for m in markets_created:
+                    stage1_sources.extend(m.research_sources or [])
+                comp_name, norm_url, src_provider = _discover_target_company(
+                    payload.industry, payload.geography, stage1_sources
+                )
+                domain = urlparse(norm_url).netloc.lower().replace("www.", "")
+
             company = db.query(Company).filter(Company.workspace_id == ws_id, Company.domain == domain).first()
             if not company:
                 company = Company(
                     workspace_id=ws_id,
                     campaign_id=campaign.id,
-                    name=(payload.target_company_name or domain.split(".")[0].title()).strip(),
+                    name=comp_name,
                     domain=domain,
                     website_url=norm_url,
                     industry=payload.industry,
                     geography=payload.geography,
-                    source_provider="campaign_pipeline",
+                    source_provider=src_provider,
                     source_url=norm_url,
                 )
                 db.add(company)
+                db.flush()
+            elif not company.campaign_id:
+                company.campaign_id = campaign.id
                 db.flush()
 
         audit = None
@@ -419,7 +518,12 @@ def run_campaign_pipeline(
                 executor_fn=LeadDiscoveryAgent().run,
                 campaign=campaign,
             )
-            for item in s4_run.output_payload.get("scored_leads", []):
+            scored_items = sorted(
+                s4_run.output_payload.get("scored_leads", []),
+                key=lambda x: x["scoring"].get("total_score", 0),
+                reverse=True,
+            )
+            for idx, item in enumerate(scored_items):
                 c_data = item["contact"]
                 s_data = item["scoring"]
                 email_norm = c_data.get("email").lower() if c_data.get("email") else None
@@ -474,44 +578,45 @@ def run_campaign_pipeline(
                     )
                 leads_created += 1
 
-                # Stage 5: Personalized Outreach (queued for Human Approval — never auto-sent!)
-                s5_run = orch.execute_stage(
-                    workspace_id=ws_id,
-                    user_id=current_user.id,
-                    stage_number=5,
-                    agent_name="Stage5_OfferAndCopywriting",
-                    input_payload={
-                        "lead_id": lead.id,
-                        "company_name": company.name,
-                        "contact_name": contact.full_name,
-                        "contact_title": contact.job_title or "Leader",
-                        "target_service": campaign.target_service,
-                        "channel": "email",
-                        "audit": {
-                            "recommended_service": audit.recommended_service,
-                            "challenges": audit.challenges,
-                        },
-                    },
-                    executor_fn=CopywritingAgent().run,
-                    campaign=campaign,
-                )
-                out5 = s5_run.output_payload
-                db.add(
-                    OutreachAsset(
+                # Stage 5: Personalized Outreach for top 2 highest-scored leads (queued for Human Approval — never auto-sent!)
+                if idx < 2:
+                    s5_run = orch.execute_stage(
                         workspace_id=ws_id,
-                        campaign_id=campaign.id,
-                        lead_id=lead.id,
-                        channel=out5.get("channel", "email"),
-                        matched_service=out5.get("matched_service", campaign.target_service),
-                        subject=out5["subject"],
-                        body=out5["body"],
-                        mini_audit_summary=out5.get("mini_audit_summary"),
-                        follow_up_sequence=out5.get("follow_up_sequence", []),
-                        approval_status="pending_approval",
-                        delivery_status="not_sent",
+                        user_id=current_user.id,
+                        stage_number=5,
+                        agent_name="Stage5_OfferAndCopywriting",
+                        input_payload={
+                            "lead_id": lead.id,
+                            "company_name": company.name,
+                            "contact_name": contact.full_name,
+                            "contact_title": contact.job_title or "Leader",
+                            "target_service": campaign.target_service,
+                            "channel": "email",
+                            "audit": {
+                                "recommended_service": audit.recommended_service,
+                                "challenges": audit.challenges,
+                            },
+                        },
+                        executor_fn=CopywritingAgent().run,
+                        campaign=campaign,
                     )
-                )
-                outreach_created += 1
+                    out5 = s5_run.output_payload
+                    db.add(
+                        OutreachAsset(
+                            workspace_id=ws_id,
+                            campaign_id=campaign.id,
+                            lead_id=lead.id,
+                            channel=out5.get("channel", "email"),
+                            matched_service=out5.get("matched_service", campaign.target_service),
+                            subject=out5["subject"],
+                            body=out5["body"],
+                            mini_audit_summary=out5.get("mini_audit_summary"),
+                            follow_up_sequence=out5.get("follow_up_sequence", []),
+                            approval_status="pending_approval",
+                            delivery_status="not_sent",
+                        )
+                    )
+                    outreach_created += 1
 
         db.commit()
         db.refresh(campaign)
