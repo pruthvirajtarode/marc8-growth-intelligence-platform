@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Pause, Play, Plus, Rocket } from "lucide-react";
+import { Pause, Play, PlayCircle, Plus } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { AlertBanner, EmptyState, LoadingState, PageHeader, StatusBadge } from "../components/UiPrimitives";
 
@@ -287,8 +287,8 @@ export const CampaignsPage: React.FC = () => {
                     disabled={runningId === c.id || c.status === "paused"}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-marc-cyan px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-600 disabled:opacity-50"
                   >
-                    <Rocket className="h-3.5 w-3.5" />
-                    {runningId === c.id ? "Running Agents..." : "Run AI Pipeline (Stages 1–5)"}
+                    <PlayCircle className="h-3.5 w-3.5" />
+                    {runningId === c.id ? "Running Pipeline..." : "Run Pipeline (Stages 1–5)"}
                   </button>
                   <button
                     onClick={() => togglePause(c)}

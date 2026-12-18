@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { PlugZap } from "lucide-react";
+import { Plug } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { AlertBanner, LoadingState, PageHeader, StatusBadge } from "../components/UiPrimitives";
 
@@ -106,7 +106,7 @@ export const IntegrationsPage: React.FC = () => {
                   onClick={() => testConnection(item.id)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-navy-900 hover:bg-slate-50"
                 >
-                  <PlugZap className="h-3.5 w-3.5 text-marc-cyan" /> Test Connection
+                  <Plug className="h-3.5 w-3.5 text-marc-cyan" /> Test Connection
                 </button>
               </div>
             </div>

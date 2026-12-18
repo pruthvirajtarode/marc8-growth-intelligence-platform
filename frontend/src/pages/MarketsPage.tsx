@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Globe2 } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { AlertBanner, EmptyState, LoadingState, PageHeader, StatusBadge } from "../components/UiPrimitives";
 
@@ -133,8 +133,8 @@ export const MarketsPage: React.FC = () => {
             disabled={running}
             className="inline-flex items-center gap-1.5 rounded-lg bg-marc-cyan px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-60"
           >
-            <Sparkles className="h-4 w-4" />
-            {running ? "Running Market Research Agent..." : "Run Market Research Agent"}
+            <Globe2 className="h-4 w-4" />
+            {running ? "Running Market Research..." : "Run Market Research"}
           </button>
         </div>
       </form>

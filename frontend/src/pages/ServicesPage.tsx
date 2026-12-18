@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Layers, Search, Sparkles } from "lucide-react";
+import { ArrowRight, Briefcase, Layers, Search } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { AlertBanner, LoadingState, PageHeader, StatusBadge } from "../components/UiPrimitives";
 
@@ -44,10 +44,8 @@ export const ServicesPage: React.FC = () => {
   // Prospect Service Recommender state
   const [companyName, setCompanyName] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
-  const [industry, setIndustry] = useState("E-Commerce / D2C");
-  const [requirements, setRequirements] = useState(
-    "Need AI chatbot & WhatsApp automation, higher Shopify conversion rate, and SEO/GEO visibility"
-  );
+  const [industry, setIndustry] = useState("");
+  const [requirements, setRequirements] = useState("");
   const [recommending, setRecommending] = useState(false);
   const [recs, setRecs] = useState<Recommendation[] | null>(null);
   const [recMeta, setRecMeta] = useState<{ company: string; verification: string } | null>(null);
@@ -116,21 +114,21 @@ export const ServicesPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         stage="CANVASA Integrated Service Portfolio"
-        title="CANVASA Services Catalogue & AI Recommender"
+        title="CANVASA Services Catalogue & Service Matcher"
         subtitle={`All ${catalog.total_divisions} CANVASA divisions, ${catalog.total_categories} categories, and ${catalog.total_services} services integrated into M.A.R.C.8 prospect analysis and outreach matching.`}
       />
 
       {error && <AlertBanner type="error" message={error} />}
 
-      {/* AI Prospect-to-CANVASA Service Recommender */}
+      {/* Prospect-to-CANVASA Service Matcher */}
       <form
         onSubmit={runRecommender}
         className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
       >
         <div className="mb-3 flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-marc-magenta" />
+          <Briefcase className="h-4 w-4 text-navy-900" />
           <h2 className="text-sm font-bold uppercase tracking-wide text-navy-900">
-            Intelligent Prospect Analysis &amp; CANVASA Service Recommender
+            Prospect Needs Analysis &amp; CANVASA Service Matcher
           </h2>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -166,8 +164,8 @@ export const ServicesPage: React.FC = () => {
               disabled={recommending}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-navy-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-navy-800 disabled:opacity-60"
             >
-              <Sparkles className="h-4 w-4 text-marc-yellow" />
               {recommending ? "Analyzing Prospect..." : "Recommend CANVASA Services"}
+              <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>

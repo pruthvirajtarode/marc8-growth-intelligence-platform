@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Check, Pencil, Save, Send, Sparkles, X } from "lucide-react";
+import { Check, MailPlus, Pencil, Save, Send, X } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { AlertBanner, EmptyState, LoadingState, PageHeader, StatusBadge } from "../components/UiPrimitives";
@@ -161,7 +161,7 @@ export const OutreachPage: React.FC = () => {
           disabled={!selectedLeadId || generating}
           className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-800 disabled:opacity-60"
         >
-          <Sparkles className="h-4 w-4 text-marc-yellow" />
+          <MailPlus className="h-4 w-4" />
           {generating ? "Generating..." : "Generate Personalized Outreach"}
         </button>
       </div>

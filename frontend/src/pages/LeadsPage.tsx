@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { UserPlus, Zap } from "lucide-react";
+import { UserCheck, UserPlus } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { AlertBanner, EmptyState, LoadingState, PageHeader, StatusBadge } from "../components/UiPrimitives";
 
@@ -121,7 +121,7 @@ export const LeadsPage: React.FC = () => {
             disabled={running}
             className="inline-flex items-center gap-1.5 rounded-lg bg-marc-cyan px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-60"
           >
-            <Zap className="h-4 w-4" />
+            <UserCheck className="h-4 w-4" />
             {running ? "Scoring Leads..." : "Run Lead Discovery & Scoring"}
           </button>
         }
