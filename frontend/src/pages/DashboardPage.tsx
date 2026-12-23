@@ -167,75 +167,99 @@ export const DashboardPage: React.FC = () => {
     }));
 
   return (
-    <div className="space-y-6">
-      {/* Executive Hero Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-navy-950 via-navy-900 to-navy-800 p-6 text-white shadow-lg">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="mb-1.5 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-marc-cyan">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              Live 8-Stage B2B Growth Intelligence Engine
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-              Executive Growth Dashboard
+    <div className="space-y-5">
+      {/* Compact SaaS Overview Header */}
+      <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+              Executive Growth Overview
             </h1>
-            <p className="mt-1 max-w-2xl text-sm text-slate-300">
-              Real-time pipeline telemetry calculated strictly from persisted workspace records — no simulated or fabricated figures.
-            </p>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Live Telemetry
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              to="/campaigns"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-marc-cyan px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-500"
-            >
-              Launch Campaign <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              to="/analytics"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/15"
-            >
-              Weekly Report
-            </Link>
-          </div>
+          <p className="mt-0.5 text-[13px] text-slate-500">
+            Real-time 8-stage B2B pipeline metrics calculated strictly from persisted workspace records.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/analytics"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-saas transition hover:bg-slate-50"
+          >
+            Weekly Report
+          </Link>
+          <Link
+            to="/campaigns"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 py-2 text-xs font-semibold text-white shadow-saas transition hover:bg-navy-800"
+          >
+            New Campaign <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
       </div>
 
-      {/* 9 Accent KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {statCards.map((card) => {
+      {/* Primary 4-Column Executive KPI Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[statCards[0], statCards[3], statCards[6], statCards[8]].map((card) => {
           const Icon = card.icon;
           return (
             <div
               key={card.label}
-              className={`rounded-xl border border-slate-200 border-t-4 ${card.border} bg-white p-5 shadow-sm transition hover:shadow-md`}
+              className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-saas transition hover:border-slate-300 hover:shadow-saas-md"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  {card.label}
-                </span>
-                <div className={`rounded-lg p-2 ${card.bg}`}>
+                <span className="text-xs font-medium text-slate-500">{card.label}</span>
+                <div className={`rounded-lg p-1.5 ${card.bg}`}>
                   <Icon className={`h-4 w-4 ${card.color}`} />
                 </div>
               </div>
-              <div className="mt-3 text-3xl font-extrabold tracking-tight text-navy-900">
+              <div className="mt-2.5 font-display text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
                 {card.value}
               </div>
-              {card.sub && <div className="mt-1 text-xs font-medium text-slate-500">{card.sub}</div>}
+              <div className="mt-1 text-[11.5px] text-slate-400">
+                {card.sub || "Updated in real time"}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Secondary 5-Column Pipeline Metrics Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {[statCards[1], statCards[2], statCards[4], statCards[5], statCards[7]].map((card) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={card.label}
+              className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-saas transition hover:border-slate-300"
+            >
+              <div className="min-w-0">
+                <div className="truncate text-[11px] font-medium text-slate-500">{card.label}</div>
+                <div className="mt-0.5 font-display text-xl font-bold text-slate-900 tabular-nums">
+                  {card.value}
+                </div>
+                {card.sub && <div className="truncate text-[10.5px] text-slate-400">{card.sub}</div>}
+              </div>
+              <div className={`ml-2 shrink-0 rounded-lg p-2 ${card.bg}`}>
+                <Icon className={`h-4 w-4 ${card.color}`} />
+              </div>
             </div>
           );
         })}
       </div>
 
       {/* Primary Visual Analytics Row: Conversion Funnel Bar Chart + Pipeline Mix Donut Chart */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-saas xl:col-span-2">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-navy-900">8-Stage Growth Conversion Funnel</h2>
+              <h2 className="font-display text-[15px] font-bold text-slate-900">8-Stage Growth Conversion Funnel</h2>
               <p className="text-xs text-slate-500">Live volume across each M.A.R.C.8 pipeline milestone</p>
             </div>
-            <span className="rounded-full bg-marc-cyan/10 px-2.5 py-1 text-xs font-semibold text-marc-cyan">
-              Live DB Counts
+            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+              LIVE DB
             </span>
           </div>
           <div className="h-72 w-full">

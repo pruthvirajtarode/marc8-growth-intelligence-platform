@@ -7,15 +7,16 @@ export const PageHeader: React.FC<{
   stage?: string;
   actions?: React.ReactNode;
 }> = ({ title, subtitle, stage, actions }) => (
-  <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <div className="mb-6 flex flex-col gap-3 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
     <div>
       {stage && (
-        <span className="mb-1 inline-flex items-center rounded-full bg-marc-cyan/10 px-2.5 py-0.5 text-xs font-semibold text-marc-cyan">
+        <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-md border border-marc-cyan/20 bg-marc-cyan/[0.06] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-marc-cyan">
+          <span className="h-1.5 w-1.5 rounded-full bg-marc-cyan" />
           {stage}
-        </span>
+        </div>
       )}
-      <h1 className="text-2xl font-bold tracking-tight text-navy-900">{title}</h1>
-      {subtitle && <p className="mt-0.5 text-sm text-slate-600">{subtitle}</p>}
+      <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
+      {subtitle && <p className="mt-1 text-[13.5px] leading-relaxed text-slate-500">{subtitle}</p>}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
   </div>
@@ -23,18 +24,24 @@ export const PageHeader: React.FC<{
 
 export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   const s = (status || "").toLowerCase();
-  let cls = "bg-slate-100 text-slate-700";
+  let cls = "bg-slate-100 text-slate-700 ring-1 ring-slate-200/80";
+  let dot = "bg-slate-400";
   if (["active", "completed", "approved", "confirmed", "verified", "verified_live_http", "configured", "positive_interest", "qualified", "closed_won", "synced_live", "sent_live"].includes(s)) {
-    cls = "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
+    cls = "bg-emerald-50/80 text-emerald-700 ring-1 ring-emerald-200/80";
+    dot = "bg-emerald-500";
   } else if (["pending_approval", "pending_confirmation", "running", "sandbox", "sent_sandbox", "synced_sandbox", "warm", "awaiting_approval", "paused", "objection", "unverified"].includes(s)) {
-    cls = "bg-amber-50 text-amber-800 ring-1 ring-amber-200";
+    cls = "bg-amber-50/80 text-amber-800 ring-1 ring-amber-200/80";
+    dot = "bg-amber-500";
   } else if (["failed", "rejected", "negative", "suppressed", "disqualified", "error", "closed_lost", "closed_negative"].includes(s)) {
-    cls = "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
+    cls = "bg-rose-50/80 text-rose-700 ring-1 ring-rose-200/80";
+    dot = "bg-rose-500";
   } else if (["contacted", "meeting_booked", "handoff", "handed_off", "open"].includes(s)) {
-    cls = "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
+    cls = "bg-sky-50/80 text-sky-700 ring-1 ring-sky-200/80";
+    dot = "bg-sky-500";
   }
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${cls}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${cls}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
       {s.replace(/_/g, " ")}
     </span>
   );
