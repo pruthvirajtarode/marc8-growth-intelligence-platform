@@ -224,7 +224,35 @@ class ContactDataAdapter:
     def discover_by_domain(self, domain: str, limit: int = 5) -> AdapterResult:
         s = self.settings
         hunter_key = s.HUNTER_API_KEY or (s.DATA_PROVIDER_API_KEY if s.DATA_PROVIDER == "hunter" else "")
+        apollo_key = s.APOLLO_API_KEY or (s.DATA_PROVIDER_API_KEY if s.DATA_PROVIDER == "apollo" else "")
         prospeo_key = s.PROSPEO_API_KEY or (s.DATA_PROVIDER_API_KEY if s.DATA_PROVIDER == "prospeo" else "")
+
+        if apollo_key and (s.DATA_PROVIDER == "apollo" or not hunter_key):
+            try:
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.post(
+                        "https://api.apollo.io/api/v1/mixed_people/search",
+                        headers={"X-Api-Key": apollo_key, "Content-Type": "application/json"},
+                        json={"q_organization_domains": domain, "per_page": limit},
+                    )
+                    resp.raise_for_status()
+                    people = resp.json().get("people", [])
+                    contacts = [
+                        {
+                            "full_name": p.get("name") or f"{p.get('first_name') or ''} {p.get('last_name') or ''}".strip() or "Decision Maker",
+                            "job_title": p.get("title") or "Decision Maker",
+                            "department": (p.get("departments") or ["Business"])[0],
+                            "email": p.get("email"),
+                            "linkedin_url": p.get("linkedin_url"),
+                            "source_provider": "apollo.io",
+                            "source_url": f"https://{domain}",
+                            "verification_status": "verified" if p.get("email_status") == "verified" else "unverified",
+                        }
+                        for p in people[:limit]
+                    ]
+                    return AdapterResult(provider="apollo.io", mode="live", success=True, data={"contacts": contacts})
+            except Exception as exc:
+                return AdapterResult(provider="apollo.io", mode="sandbox", success=False, error=str(exc), data={"contacts": []})
 
         if hunter_key:
             try:
@@ -696,3 +724,97 @@ class CalendarAdapter:
                 ),
             },
         )
+
+
+class AhrefsAdapter:
+    """Stage 3 SEO intelligence adapter (Domain Rating & backlink overview via Ahrefs API v3)."""
+
+    def __init__(self):
+        self.settings = get_settings()
+
+    def get_domain_metrics(self, domain: str) -> AdapterResult:
+        if self.settings.AHREFS_API_KEY:
+            try:
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.get(
+                        "https://api.ahrefs.com/v3/site-explorer/domain-rating",
+                        headers={"Authorization": f"Bearer {self.settings.AHREFS_API_KEY}"},
+                        params={"target": domain, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")},
+                    )
+                    resp.raise_for_status()
+                    return AdapterResult(provider="ahrefs", mode="live", success=True, data=resp.json())
+            except Exception as exc:
+                return AdapterResult(provider="ahrefs", mode="sandbox", success=False, error=str(exc), data={})
+        return AdapterResult(provider="ahrefs", mode="sandbox", success=True, data={"note": "Configure AHREFS_API_KEY to enable live SEO backlink metrics."})
+
+
+class ShopifyAdapter:
+    """Stage 3 / Stage 8 E-Commerce Store & Revenue adapter (Shopify Admin REST API)."""
+
+    def __init__(self):
+        self.settings = get_settings()
+
+    def get_store_summary(self) -> AdapterResult:
+        if self.settings.SHOPIFY_STORE_DOMAIN and self.settings.SHOPIFY_ACCESS_TOKEN:
+            try:
+                store = self.settings.SHOPIFY_STORE_DOMAIN.replace("https://", "").replace("http://", "").strip("/")
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.get(
+                        f"https://{store}/admin/api/2025-01/orders/count.json",
+                        headers={"X-Shopify-Access-Token": self.settings.SHOPIFY_ACCESS_TOKEN},
+                        params={"status": "any"},
+                    )
+                    resp.raise_for_status()
+                    return AdapterResult(provider="shopify", mode="live", success=True, data=resp.json())
+            except Exception as exc:
+                return AdapterResult(provider="shopify", mode="sandbox", success=False, error=str(exc), data={})
+        return AdapterResult(provider="shopify", mode="sandbox", success=True, data={"note": "Configure SHOPIFY_STORE_DOMAIN and SHOPIFY_ACCESS_TOKEN for live store metrics."})
+
+
+class WindsorAIAdapter:
+    """Stage 8 Multi-Channel Ad Attribution & Marketing Analytics adapter (Windsor.ai)."""
+
+    def __init__(self):
+        self.settings = get_settings()
+
+    def fetch_attribution(self, date_preset: str = "last_30d") -> AdapterResult:
+        if self.settings.WINDSOR_API_KEY:
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.get(
+                        "https://connectors.windsor.ai/all",
+                        params={
+                            "api_key": self.settings.WINDSOR_API_KEY,
+                            "date_preset": date_preset,
+                            "fields": "source,campaign,clicks,spend,sessions",
+                        },
+                    )
+                    resp.raise_for_status()
+                    return AdapterResult(provider="windsor_ai", mode="live", success=True, data={"records": resp.json().get("data", [])[:50]})
+            except Exception as exc:
+                return AdapterResult(provider="windsor_ai", mode="sandbox", success=False, error=str(exc), data={"records": []})
+        return AdapterResult(provider="windsor_ai", mode="sandbox", success=True, data={"records": [], "note": "Configure WINDSOR_API_KEY for live multi-channel ad attribution."})
+
+
+class MondayCRMAdapter:
+    """Stage 7 CRM & Sales Handoff Board sync adapter (monday.com GraphQL API)."""
+
+    def __init__(self):
+        self.settings = get_settings()
+
+    def create_handoff_item(self, item_name: str, board_id: Optional[str] = None) -> AdapterResult:
+        bid = board_id or self.settings.MONDAY_BOARD_ID
+        if self.settings.MONDAY_API_KEY and bid:
+            try:
+                query = 'mutation ($board_id: ID!, $name: String!) { create_item(board_id: $board_id, item_name: $name) { id name } }'
+                with httpx.Client(timeout=12.0) as client:
+                    resp = client.post(
+                        "https://api.monday.com/v2",
+                        headers={"Authorization": self.settings.MONDAY_API_KEY, "Content-Type": "application/json"},
+                        json={"query": query, "variables": {"board_id": str(bid), "name": item_name}},
+                    )
+                    resp.raise_for_status()
+                    return AdapterResult(provider="monday_com", mode="live", success=True, data=resp.json().get("data", {}))
+            except Exception as exc:
+                return AdapterResult(provider="monday_com", mode="sandbox", success=False, error=str(exc), data={})
+        return AdapterResult(provider="monday_com", mode="sandbox", success=True, data={"note": "Configure MONDAY_API_KEY and MONDAY_BOARD_ID for live board handoff sync."})

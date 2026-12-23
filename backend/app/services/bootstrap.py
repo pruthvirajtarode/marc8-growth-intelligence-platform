@@ -14,10 +14,15 @@ def _stable_id(kind: str, key: str) -> str:
 DEFAULT_INTEGRATIONS = [
     ("search", "web_search", "Approved Web Search API (Tavily / Serper / Brave)"),
     ("website", "website_analyzer", "Public Website & SEO Analyzer (HTTP + HTML parser)"),
-    ("business_data", "contact_discovery", "Business & Contact Data Provider (Apollo / Clearbit / Hunter)"),
-    ("llm", "llm_gateway", "LLM Provider Gateway (OpenAI / Gemini / Anthropic)"),
-    ("email", "email_delivery", "Transactional & Outreach Email Provider (SendGrid / Postmark / SMTP)"),
+    ("business_data", "contact_discovery", "Business & Contact Data Provider (Hunter.io / Prospeo / Apollo.io)"),
+    ("business_data", "apollo", "Apollo.io B2B Buyer Discovery & Contact Enrichment Adapter"),
+    ("llm", "llm_gateway", "LLM Provider Gateway (Gemini / Groq / OpenRouter / OpenAI)"),
+    ("email", "email_delivery", "Transactional & Outreach Email Provider (Resend / Brevo / SMTP)"),
+    ("seo", "ahrefs", "Ahrefs SEO Domain Rating, Backlinks & Organic Intelligence Adapter"),
+    ("ecommerce", "shopify", "Shopify Store Analytics, E-Commerce Audit & Order Revenue Adapter"),
+    ("analytics", "windsor_ai", "Windsor.ai Multi-Channel Ad Attribution & Marketing Analytics Adapter"),
     ("crm", "hubspot", "HubSpot CRM Adapter"),
+    ("crm", "monday_com", "monday.com CRM & Sales Handoff Board Adapter"),
     ("crm", "zoho", "Zoho CRM Adapter"),
     ("crm", "salesforce", "Salesforce CRM Adapter (Pending Approval)"),
     ("calendar", "google_calendar", "Google Calendar Adapter"),
@@ -122,8 +127,10 @@ def _detect_initial_status(category: str, provider_name: str, settings) -> str:
         settings.TAVILY_API_KEY or settings.SERPER_API_KEY or settings.SEARCH_API_KEY
     ):
         return "configured"
+    if provider_name == "apollo":
+        return "configured" if settings.APOLLO_API_KEY else "sandbox"
     if category == "business_data" and (
-        settings.HUNTER_API_KEY or settings.PROSPEO_API_KEY or settings.DATA_PROVIDER_API_KEY
+        settings.HUNTER_API_KEY or settings.PROSPEO_API_KEY or settings.APOLLO_API_KEY or settings.DATA_PROVIDER_API_KEY
     ):
         return "configured"
     if category == "email" and (
@@ -132,6 +139,14 @@ def _detect_initial_status(category: str, provider_name: str, settings) -> str:
         or settings.EMAIL_API_KEY
         or settings.SMTP_HOST
     ):
+        return "configured"
+    if provider_name == "ahrefs" and settings.AHREFS_API_KEY:
+        return "configured"
+    if provider_name == "shopify" and (settings.SHOPIFY_STORE_DOMAIN and settings.SHOPIFY_ACCESS_TOKEN):
+        return "configured"
+    if provider_name == "windsor_ai" and settings.WINDSOR_API_KEY:
+        return "configured"
+    if provider_name == "monday_com" and settings.MONDAY_API_KEY:
         return "configured"
     if provider_name == "hubspot" and settings.HUBSPOT_API_KEY:
         return "configured"

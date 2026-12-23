@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.models.entities import IntegrationConfig, User
 from app.services.audit import record_audit_log
-from app.services.bootstrap import _detect_initial_status
+from app.services.bootstrap import DEFAULT_INTEGRATIONS, _detect_initial_status
 
 router = APIRouter(prefix="/api/integrations", tags=["Integrations"])
 
@@ -42,6 +42,29 @@ def list_integrations(
         .order_by(IntegrationConfig.category, IntegrationConfig.provider_name)
         .all()
     )
+    existing_keys = {(i.category, i.provider_name) for i in items}
+    missing = [row for row in DEFAULT_INTEGRATIONS if (row[0], row[1]) not in existing_keys]
+    if missing:
+        settings = get_settings()
+        for category, provider_name, description in missing:
+            status_val = _detect_initial_status(category, provider_name, settings)
+            db.add(
+                IntegrationConfig(
+                    workspace_id=current_user.workspace_id,
+                    category=category,
+                    provider_name=provider_name,
+                    status=status_val,
+                    is_enabled=True,
+                    config_metadata={"description": description, "mode": status_val},
+                )
+            )
+        db.commit()
+        items = (
+            db.query(IntegrationConfig)
+            .filter(IntegrationConfig.workspace_id == current_user.workspace_id)
+            .order_by(IntegrationConfig.category, IntegrationConfig.provider_name)
+            .all()
+        )
     return {"total": len(items), "items": [_serialize(i) for i in items]}
 
 

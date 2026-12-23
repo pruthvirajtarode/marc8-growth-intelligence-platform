@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     DATA_PROVIDER_API_KEY: str = ""
     HUNTER_API_KEY: str = ""
     PROSPEO_API_KEY: str = ""
+    APOLLO_API_KEY: str = ""
 
     EMAIL_PROVIDER: str = "sandbox"  # resend | brevo | sendgrid | smtp | sandbox
     EMAIL_API_KEY: str = ""
@@ -76,6 +77,14 @@ class Settings(BaseSettings):
     GOOGLE_CALENDAR_CREDENTIALS_JSON: str = ""
     GOOGLE_CALENDAR_ACCESS_TOKEN: str = ""
     OUTLOOK_ACCESS_TOKEN: str = ""
+
+    # Growth, SEO, E-Commerce & Ops Connectors
+    AHREFS_API_KEY: str = ""
+    SHOPIFY_STORE_DOMAIN: str = ""
+    SHOPIFY_ACCESS_TOKEN: str = ""
+    WINDSOR_API_KEY: str = ""
+    MONDAY_API_KEY: str = ""
+    MONDAY_BOARD_ID: str = ""
 
     @property
     def cors_origin_list(self) -> List[str]:
