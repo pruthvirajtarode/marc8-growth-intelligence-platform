@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { UserCheck, UserPlus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Table2, UserCheck, UserPlus } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import { AlertBanner, EmptyState, LoadingState, PageHeader, StatusBadge } from "../components/UiPrimitives";
 
@@ -116,14 +117,23 @@ export const LeadsPage: React.FC = () => {
         title="Lead Management"
         subtitle="Discover, deduplicate, and score decision-makers against your ICP with transparent qualification rationale."
         actions={
-          <button
-            onClick={runLeadDiscovery}
-            disabled={running}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-marc-cyan px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-60"
-          >
-            <UserCheck className="h-4 w-4" />
-            {running ? "Scoring Leads..." : "Run Lead Discovery & Scoring"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/crm-sheet"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-navy-900 shadow-saas hover:bg-slate-50"
+            >
+              <Table2 className="h-4 w-4 text-marc-cyan" />
+              Open CRM Excel Sheet
+            </Link>
+            <button
+              onClick={runLeadDiscovery}
+              disabled={running}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-marc-cyan px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600 disabled:opacity-60"
+            >
+              <UserCheck className="h-4 w-4" />
+              {running ? "Scoring Leads..." : "Run Lead Discovery & Scoring"}
+            </button>
+          </div>
         }
       />
 

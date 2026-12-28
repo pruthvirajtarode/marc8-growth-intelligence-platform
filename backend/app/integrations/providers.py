@@ -311,6 +311,64 @@ class ContactDataAdapter:
 
         return AdapterResult(provider="contact_sandbox", mode="sandbox", success=True, data={"contacts": []})
 
+    def verify_email(self, email: str) -> AdapterResult:
+        """Live email deliverability verification via Hunter.io Email Verifier API (MX + SMTP + public sources)."""
+        s = self.settings
+        hunter_key = s.HUNTER_API_KEY or (s.DATA_PROVIDER_API_KEY if s.DATA_PROVIDER == "hunter" else "")
+        if hunter_key and email:
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.get(
+                        "https://api.hunter.io/v2/email-verifier",
+                        params={"email": email.strip().lower(), "api_key": hunter_key},
+                    )
+                    resp.raise_for_status()
+                    d = resp.json().get("data", {})
+                    raw_status = (d.get("status") or "unknown").lower()
+                    if raw_status == "valid":
+                        mapped = "verified"
+                    elif raw_status in ("accept_all", "webmail"):
+                        mapped = "risky"
+                    elif raw_status == "invalid":
+                        mapped = "invalid"
+                    else:
+                        mapped = "unverified"
+                    return AdapterResult(
+                        provider="hunter.io",
+                        mode="live",
+                        success=True,
+                        data={
+                            "email": email.strip().lower(),
+                            "verification_status": mapped,
+                            "hunter_status": raw_status,
+                            "score": d.get("score"),
+                            "mx_records": d.get("mx_records"),
+                            "smtp_server": d.get("smtp_server"),
+                            "smtp_check": d.get("smtp_check"),
+                            "accept_all": d.get("accept_all"),
+                            "disposable": d.get("disposable"),
+                            "webmail": d.get("webmail"),
+                            "sources": [
+                                {"domain": src.get("domain"), "uri": src.get("uri"), "extracted_on": src.get("extracted_on")}
+                                for src in (d.get("sources") or [])[:5]
+                            ],
+                        },
+                    )
+            except Exception as exc:
+                return AdapterResult(
+                    provider="hunter.io",
+                    mode="sandbox",
+                    success=False,
+                    error=str(exc),
+                    data={"email": email, "verification_status": "unverified"},
+                )
+        return AdapterResult(
+            provider="verification_sandbox",
+            mode="sandbox",
+            success=True,
+            data={"email": email, "verification_status": "unverified", "note": "Configure HUNTER_API_KEY for live SMTP/MX verification."},
+        )
+
 
 class WebsiteAnalyzerAdapter:
     """Safely fetches and inspects public company websites with strict timeouts."""

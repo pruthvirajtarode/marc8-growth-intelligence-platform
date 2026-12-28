@@ -18,6 +18,7 @@ import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { AgentsPage } from "./pages/AgentsPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { ServicesPage } from "./pages/ServicesPage";
+import { CrmSheetPage } from "./pages/CrmSheetPage";
 import { UsersPage } from "./pages/UsersPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -51,6 +52,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="/analytics" element={<AnalyticsPage />} />
       <Route path="/agents" element={<AgentsPage />} />
       <Route path="/services" element={<ServicesPage />} />
+      <Route path="/crm-sheet" element={<CrmSheetPage />} />
       <Route path="/integrations" element={<IntegrationsPage />} />
       <Route path="/users" element={<UsersPage />} />
       <Route path="/settings" element={<SettingsPage />} />

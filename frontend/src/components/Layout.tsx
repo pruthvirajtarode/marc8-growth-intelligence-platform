@@ -21,6 +21,7 @@ import {
   Plug,
   Search,
   Settings,
+  Table2,
   Target,
   UserCheck,
   Users,
@@ -34,6 +35,7 @@ const NAV_GROUPS = [
     items: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard },
       { to: "/campaigns", label: "Campaigns", icon: Briefcase },
+      { to: "/crm-sheet", label: "CRM Lead Sheet", icon: Table2 },
       { to: "/services", label: "CANVASA Services", icon: Layers },
     ],
   },
