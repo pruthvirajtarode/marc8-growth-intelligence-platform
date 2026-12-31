@@ -8,9 +8,9 @@ export const LoginPage: React.FC = () => {
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("admin@marc8.io");
+  const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
-  const [password, setPassword] = useState("ChangeMe123!");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -156,11 +156,10 @@ export const LoginPage: React.FC = () => {
           </button>
         </form>
 
-        <div className="mt-6 flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+        <div className="mt-6 flex items-start gap-2 rounded-lg border border-slate-200/80 bg-slate-50 p-3 text-xs text-slate-500">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-marc-cyan" />
           <div>
-            <span className="font-semibold text-navy-900">Development Bootstrap Admin:</span>{" "}
-            <code>admin@marc8.io</code> / <code>ChangeMe123!</code>
+            Protected by role-based access control and encrypted session authentication. Contact your workspace administrator for account access.
           </div>
         </div>
       </div>
